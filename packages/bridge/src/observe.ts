@@ -23,6 +23,8 @@ export class Observer {
   #pendingLoad = new Map<JsonRpcId, string>();
   #pendingPrompt = new Map<JsonRpcId, string>();
   #openPerms = new Map<JsonRpcId, string>();
+  /** Latest config values Zed applied (configId → value), e.g. model/effort/mode. */
+  readonly #configValues = new Map<string, unknown>();
 
   constructor(
     private readonly bridgeId: string,
@@ -31,6 +33,11 @@ export class Observer {
 
   snapshot(): SessionInfo[] {
     return [...this.sessions.values()].map((s) => ({ ...s, childSessions: [...s.childSessions] }));
+  }
+
+  /** Latest config option values Zed applied (for remote-created threads). */
+  latestConfigValues(): Record<string, unknown> {
+    return Object.fromEntries(this.#configValues);
   }
 
   /** Zed → agent message (already decided to be forwarded). */
@@ -68,6 +75,15 @@ export class Observer {
             this.#pendingPrompt.set(msg.id, sessionId);
             this.#ensure(sessionId);
             this.#setStatus(sessionId, "busy");
+          }
+          break;
+        }
+        case "session/set_config_option": {
+          // Zed applies model/effort/mode after session/new|load — remember the
+          // latest values to replicate them on remote-created threads.
+          const configId = str(params?.["configId"]);
+          if (configId && "value" in (params ?? {})) {
+            this.#configValues.set(configId, params?.["value"]);
           }
           break;
         }
@@ -119,9 +135,9 @@ export class Observer {
         this.#pendingLoad.delete(msg.id);
         const result = asRecord(resultOf(msg));
         const sessionId = str(result?.["sessionId"]) ?? loadId;
-        if (!this.sessions.has(sessionId)) {
-          this.#addSession(sessionId, { origin: "zed" });
-        }
+        // always emit: the session may exist silently (pre-created on the
+        // request) — the daemon registry still needs the added event
+        this.#addSession(sessionId, { origin: "zed" });
         return;
       }
       const promptSession = this.#pendingPrompt.get(msg.id);

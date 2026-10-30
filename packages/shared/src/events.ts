@@ -146,6 +146,7 @@ export type DaemonCommand =
   | { type: "cmd/session/new"; id: string; cwd?: string; mcpServers?: unknown }
   | { type: "cmd/session/list"; id: string; cwd?: string }
   | { type: "cmd/permission/respond"; id: string; requestId: JsonRpcId; update: unknown }
+  | { type: "cmd/set_config_option"; id: string; sessionId: string; configId: string; value: unknown }
   | { type: "cmd/ping"; id: string };
 
 export type BridgeCommandResult =

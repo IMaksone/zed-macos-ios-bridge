@@ -112,6 +112,15 @@ rl.on("line", (line) => {
         });
         return;
       }
+      case "session/set_config_option": {
+        const configId = String(params?.["configId"] ?? "");
+        if (MARK_DIR && configId) {
+          mkdirSync(MARK_DIR, { recursive: true });
+          writeFileSync(`${MARK_DIR}/config-${configId}`, JSON.stringify(params?.["value"] ?? null));
+        }
+        respond(id, { applied: true });
+        return;
+      }
       case "session/prompt": {
         const sessionId = String(params?.["sessionId"] ?? "");
         if (!sessions.has(sessionId)) {

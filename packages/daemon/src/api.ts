@@ -186,6 +186,27 @@ export function buildServer(hub: BridgeHub, cfg: DaemonConfig): FastifyInstance 
     return { sent: true, sessionId: id };
   });
 
+  app.post("/threads/:id/config", async (req: FastifyRequest, reply: FastifyReply) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body ?? {}) as { configId?: string; value?: unknown };
+    if (typeof body.configId !== "string" || body.value === undefined) {
+      return reply.code(400).send({ error: "body must contain `configId` and `value`" });
+    }
+    const located = hub.findSessionBridge(id);
+    if (!located) return reply.code(404).send({ error: `unknown thread ${id}` });
+    try {
+      const result = await hub.sendCommand(located.bridgeId, {
+        type: "cmd/set_config_option",
+        sessionId: id,
+        configId: body.configId,
+        value: body.value,
+      });
+      return { applied: true, result };
+    } catch (err) {
+      return reply.code(502).send({ error: String(err) });
+    }
+  });
+
   app.get("/permissions", async () => ({ permissions: permissionsDto() }));
 
   app.post("/permissions/:reqId/respond", async (req: FastifyRequest, reply: FastifyReply) => {

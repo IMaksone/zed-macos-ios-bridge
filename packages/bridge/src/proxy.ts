@@ -196,7 +196,39 @@ export class AcpProxy {
             timeoutMs: SHORT_TIMEOUT_MS,
             meta: { method: "session/new", kind: "new-session" },
           });
+          // Replicate Zed's config options (model/effort/mode) on the remote
+          // thread — otherwise OpenCode falls back to its global default model,
+          // which may have no provider (seen live in the stage-2 acceptance).
+          const sessionId = str(asRecord(resultOf(r))?.["sessionId"]);
+          const configs = this.observer.latestConfigValues();
+          if (sessionId) {
+            for (const [configId, value] of Object.entries(configs)) {
+              try {
+                await this.injector.request(
+                  "session/set_config_option",
+                  { sessionId, configId, value },
+                  { timeoutMs: SHORT_TIMEOUT_MS },
+                );
+              } catch (err) {
+                this.#dispatch({
+                  type: "bridge/log",
+                  bridgeId: this.bridgeId,
+                  level: "warn",
+                  message: `set_config_option ${configId} failed on remote session: ${String(err)}`,
+                });
+              }
+            }
+          }
           this.observer.addRemoteSession(resultOf(r), cmd.cwd ?? process.cwd(), mcpServers);
+          this.#result(cmd.id, true, resultOf(r));
+          return;
+        }
+        case "cmd/set_config_option": {
+          const r = await this.injector.request(
+            "session/set_config_option",
+            { sessionId: cmd.sessionId, configId: cmd.configId, value: cmd.value },
+            { timeoutMs: SHORT_TIMEOUT_MS },
+          );
           this.#result(cmd.id, true, resultOf(r));
           return;
         }

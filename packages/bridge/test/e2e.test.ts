@@ -11,7 +11,7 @@
  * clean shutdown.
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -153,6 +153,15 @@ test(
       const newResp = await clientMsgs.wait((m) => m.id === 2, 8000, "session/new response");
       assert.equal((newResp.result as { sessionId: string }).sessionId, "sess-1");
 
+      // Zed applies config options after session/new — the bridge must remember them
+      send({
+        jsonrpc: "2.0",
+        id: 5,
+        method: "session/set_config_option",
+        params: { sessionId: "sess-1", configId: "model", value: "test-model" },
+      });
+      await clientMsgs.wait((m) => m.id === 5, 8000, "set_config_option response");
+
       const added = await daemonEvents.wait(
         (e) =>
           e.type === "session/added" &&
@@ -258,6 +267,9 @@ test(
       );
       assert.equal((result3 as { ok: boolean }).ok, true);
       const remoteSessionId = (result3 as { result: { sessionId: string } }).result.sessionId;
+      // the bridge replicated Zed's config options onto the remote thread
+      await new Promise((r) => setTimeout(r, 300));
+      assert.equal(readFileSync(join(markDir, "config-model"), "utf8"), '"test-model"');
       assert.ok(remoteSessionId.startsWith("sess-"));
       const addedRemote = await daemonEvents.wait(
         (e) =>
