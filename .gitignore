@@ -15,3 +15,6 @@ ios/DerivedData/
 
 # esbuild output (восстанавливается `pnpm bundle`)
 bundles/
+
+# machine-specific (команда подписи, подобранная ios-device.sh)
+ios/.team-id

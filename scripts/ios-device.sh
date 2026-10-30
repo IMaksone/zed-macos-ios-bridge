@@ -14,9 +14,12 @@ cd "$(dirname "$0")/../ios"
 
 UDID="${1:-${IPHONE_UDID:-00008140-001104410293001C}}"
 BUNDLE_ID="com.imaksone.ZedAgent"
+TEAM_CACHE=".team-id"
 
 if [[ -n "${APPLE_TEAM_ID:-}" ]]; then
   TEAM="$APPLE_TEAM_ID"
+elif [[ -f "$TEAM_CACHE" ]]; then
+  TEAM=$(cat "$TEAM_CACHE")
 else
   TEAM=$(security find-identity -v -p codesigning 2>/dev/null \
     | grep -m1 "Apple Development" \
@@ -24,7 +27,7 @@ else
 fi
 if [[ -z "${TEAM:-}" ]]; then
   echo "error: Apple Development identity not found." >&2
-  echo "  Откройте XedAgent.xcodeproj в Xcode один раз и войдите в Apple ID," >&2
+  echo "  Откройте ZedAgent.xcodeproj в Xcode один раз и войдите в Apple ID," >&2
   echo "  или задайте APPLE_TEAM_ID вручную." >&2
   exit 1
 fi
@@ -35,7 +38,7 @@ echo "==> xcodegen"
 xcodegen generate >/dev/null
 
 echo "==> build (Debug, device)"
-xcodebuild \
+BUILD_LOG=$(xcodebuild \
   -project ZedAgent.xcodeproj \
   -scheme ZedAgent \
   -configuration Debug \
@@ -46,7 +49,19 @@ xcodebuild \
   CODE_SIGN_IDENTITY="Apple Development" \
   CODE_SIGNING_ALLOWED=YES \
   CODE_SIGNING_REQUIRED=YES \
-  build 2>&1 | grep -E "(error:|warning: .*signing|BUILD)" || true
+  build 2>&1) || true
+echo "$BUILD_LOG" | grep -E "(error:|BUILD)" || true
+if ! echo "$BUILD_LOG" | grep -q "BUILD SUCCEEDED"; then
+  echo "" >&2
+  echo "error: build failed — stale app NOT installed." >&2
+  if echo "$BUILD_LOG" | grep -q "No Account for Team"; then
+    echo "Команда $TEAM не соответствует аккаунту в Xcode." >&2
+    echo "Найдите свою команду: Xcode → Settings → Accounts → команда напротив Apple ID," >&2
+    echo "запустите: APPLE_TEAM_ID=<команда> ./scripts/ios-device.sh" >&2
+  fi
+  exit 1
+fi
+echo "$TEAM" > "$TEAM_CACHE"   # remember the team that worked
 
 APP=$(ls -dt ~/Library/Developer/Xcode/DerivedData/ZedAgent-*/Build/Products/Debug-iphoneos/ZedAgent.app 2>/dev/null | head -1)
 if [[ -z "$APP" ]]; then
