@@ -1,0 +1,21 @@
+{
+  "name": "@zor/bridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "acp-proxy": "dist/bin/acp-proxy.js",
+    "acp-log": "dist/bin/acp-log.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "tsc -p tsconfig.json && node --test \"dist/test/*.test.js\" --test-reporter=spec"
+  },
+  "dependencies": {
+    "@zor/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  }
+}

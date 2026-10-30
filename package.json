@@ -1,0 +1,21 @@
+{
+  "name": "zed-opencode-remote",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Remote control of OpenCode chats inside stock Zed (ACP proxy + daemon + iOS client)",
+  "type": "module",
+  "packageManager": "pnpm@11.24.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm -r --if-present build",
+    "test": "pnpm -r --if-present test",
+    "format": "prettier --write .",
+    "check": "pnpm build && pnpm test"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "prettier": "^3.4.0"
+  }
+}
