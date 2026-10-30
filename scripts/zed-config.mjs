@@ -28,8 +28,8 @@ const SETTINGS = join(homedir(), ".config/zed/settings.json");
 const BACKUP = `${SETTINGS}.zor-backup`;
 const BIN_DIR = join(homedir(), ".local/bin");
 const WRAPPERS = {
-  "acp-log": join(REPO, "packages/bridge/dist/bin/acp-log.js"),
-  "acp-proxy": join(REPO, "packages/bridge/dist/bin/acp-proxy.js"),
+  "acp-log": join(REPO, "bundles/acp-log.js"),
+  "acp-proxy": join(REPO, "bundles/acp-proxy.js"),
 };
 
 function die(message) {

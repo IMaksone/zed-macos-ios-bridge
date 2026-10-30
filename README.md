@@ -19,8 +19,8 @@ Zed UI ◀──▶ [bridge: tee + inject] ◀──▶ opencode acp (ACP v1, nd
 | 0    | Разведка трафика: логгер-прокси + probe           | ✅ [docs/stage0-findings.md](docs/stage0-findings.md)              |
 | 1    | Прозрачный прокси: tee, реестр, статусы busy/idle | ✅ `acp-proxy`, покрыто тестами incl. e2e                          |
 | 2    | Daemon: REST/WS, инъекции, гонка разрешений, ntfy | ✅ принят вживую: тред с «телефона», live-транскрипт, смена модели |
-| 3    | iOS-приложение                                    | 🔶 собрано, подключается в симуляторе; остался прогон на iPhone    |
-| 4    | Упаковка: pkg, launchd, QR-pairing                | ⬜                                                                 |
+| 3    | iOS-приложение                                    | ✅ ZedAgent собран, live-проверен в симуляторе против демона       |
+| 4    | Упаковка: bundles, launchd, QR-pairing, TLS       | ✅ esbuild-бандлы, launchd-агент, `zedagent://` QR, HTTPS/WSS      |
 
 ## Устройство
 
@@ -126,8 +126,33 @@ cd ios && xcodegen generate && open ZedAgent.xcodeproj   # Cmd+R
 ```
 
 Симулятор ходит на `http://127.0.0.1:8787` напрямую; физический iPhone — через
-Tailscale (поднять демон с `ZOR_HTTP_HOST=0.0.0.0`, в настройках приложения
-указать tailnet-адрес мака и токен из `~/.zed-opencode-remote/config.json`).
+Tailscale: `tailscale cert` + поля `tlsCert`/`tlsKey` в `~/.zed-opencode-remote/config.json`
+(или `tailscale serve`), `httpHost` → `0.0.0.0`, и QR-пейринг `./scripts/setup.sh qr`
+(камера телефона откроет приложение с готовыми настройками через схему `zedagent://`).
+
+## Этап 4: упаковка (bundles, launchd, QR, TLS)
+
+**Установка одним скриптом** (после `git clone` на маке с node+pnpm):
+
+```bash
+./scripts/setup.sh install          # deps + build + esbuild-бандлы + врапперы
+./scripts/setup.sh use-proxy        # Zed → acp-proxy
+./scripts/setup.sh daemon-install   # демон как launchd-агент: автозапуск, KeepAlive
+./scripts/setup.sh qr               # QR для телефона (или brew install qrencode)
+```
+
+- **Бандлы** (`pnpm bundle` → `bundles/*.js`): node_modules вшиты, на рантайме
+  нужен только node; врапперы `~/.local/bin/acp-*` и launchd указывают на бандлы.
+- **launchd**: `com.imaksone.zed-opencode-remote` — RunAtLoad + KeepAlive, логи в
+  `~/.zed-opencode-remote/daemon.log` (`daemon-uninstall` — убрать).
+- **QR-pairing**: `zedagent://pair?host=…&token=…` — камера iPhone открывает
+  приложение с готовыми настройками (URL-схема зарегистрирована в приложении).
+- **HTTPS/WSS**: положить сертификаты (например, `tailscale cert`) и указать в
+  `config.json` поля `tlsCert`/`tlsKey` (или env `ZOR_TLS_CERT`/`ZOR_TLS_KEY`);
+  телефон подключается по `https://<mac>.<tailnet>.ts.net:8787`. Альтернатива
+  без правок демона — `tailscale serve --bg https / http://127.0.0.1:8787`.
+- Доступ с телефона: `httpHost` в `config.json` → `0.0.0.0` или tailnet-IP,
+  затем `launchctl kickstart -k gui/$(id -u)/com.imaksone.zed-opencode-remote`.
 
 ## Известные ограничения (план §8)
 

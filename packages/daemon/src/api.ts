@@ -1,4 +1,5 @@
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
+import { readFileSync } from "node:fs";
 import { WebSocket, WebSocketServer } from "ws";
 import type { DaemonCommandInput } from "@zor/shared";
 import type { BridgeHub, OpenPermission } from "./bridges.js";
@@ -34,7 +35,18 @@ interface ProjectDto {
  *   WS   /stream                          live event stream (daemon/hello first)
  */
 export function buildServer(hub: BridgeHub, cfg: DaemonConfig): FastifyInstance {
-  const app = Fastify({ logger: false });
+  const useTls = Boolean(cfg.tlsCert && cfg.tlsKey);
+  const app = Fastify({
+    logger: false,
+    ...(useTls
+      ? {
+          https: {
+            cert: readFileSync(cfg.tlsCert!, "utf8"),
+            key: readFileSync(cfg.tlsKey!, "utf8"),
+          },
+        }
+      : {}),
+  });
 
   const authorized = (req: FastifyRequest): boolean => {
     if (!cfg.auth) return true;

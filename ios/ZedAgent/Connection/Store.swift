@@ -188,4 +188,20 @@ final class Store: ObservableObject {
       await refreshPermissions()
     }
   }
+
+  // MARK: pairing (zedagent://pair?host=...&token=...)
+
+  func handlePairingURL(_ url: URL) {
+    guard url.scheme == "zedagent", url.host == "pair" else { return }
+    let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
+    let host = comps?.queryItems?.first(where: { $0.name == "host" })?.value
+    let token = comps?.queryItems?.first(where: { $0.name == "token" })?.value
+    guard let host, !host.isEmpty, let token, !token.isEmpty else {
+      lastError = "Некорректная ссылка пейринга"
+      return
+    }
+    settings = ConnectionSettings(baseURL: host, token: token)
+    lastError = nil
+    connect()
+  }
 }

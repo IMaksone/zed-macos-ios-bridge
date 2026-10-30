@@ -14,6 +14,9 @@ struct ZedAgentApp: App {
         }
       }
       .environmentObject(store)
+      .onOpenURL { url in
+        store.handlePairingURL(url)
+      }
       .task {
         if store.settings.isConfigured {
           store.connect()

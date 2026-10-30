@@ -9,6 +9,9 @@ export interface DaemonConfig {
   httpPort: number;
   token: string;
   auth: boolean;
+  /** PEM files for HTTPS/WSS (e.g. Tailscale certs); both must be set. */
+  tlsCert?: string;
+  tlsKey?: string;
   ntfyUrl?: string;
   ntfyTopic: string;
 }
@@ -67,6 +70,8 @@ export function loadConfig(overrides: Partial<DaemonConfig> = {}): DaemonConfig 
       overrides.httpPort ?? num(Number(env["ZOR_HTTP_PORT"])) ?? num(stored["httpPort"]) ?? 8787,
     token: overrides.token ?? str(env["ZOR_TOKEN"]) ?? str(stored["token"]) ?? "",
     auth: env["ZOR_NO_AUTH"] !== "1" && overrides.auth !== false,
+    tlsCert: overrides.tlsCert ?? str(env["ZOR_TLS_CERT"]) ?? str(stored["tlsCert"]),
+    tlsKey: overrides.tlsKey ?? str(env["ZOR_TLS_KEY"]) ?? str(stored["tlsKey"]),
     ntfyUrl: overrides.ntfyUrl ?? str(env["ZOR_NTFY_URL"]) ?? str(stored["ntfyUrl"]),
     ntfyTopic:
       overrides.ntfyTopic ??

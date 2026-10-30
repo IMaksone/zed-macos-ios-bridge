@@ -24,6 +24,9 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+        CFBundleURLTypes:
+          - CFBundleURLName: com.imaksone.zedagent
+            CFBundleURLSchemes: [zedagent]
         NSAppTransportSecurity:
           # Dev: plain http over LAN/tailnet. Tighten with Tailscale certs (stage 4).
           NSAllowsArbitraryLoads: true

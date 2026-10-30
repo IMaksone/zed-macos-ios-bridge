@@ -39,13 +39,17 @@ async function main(): Promise<void> {
   const app = buildServer(hub, cfg);
   await app.listen({ host: cfg.httpHost, port: cfg.httpPort });
   const address = app.server.address();
-  const httpUrl =
-    typeof address === "object" && address !== null
-      ? `http://${address.address === "::" ? "localhost" : address.address}:${address.port}`
-      : `http://${cfg.httpHost}:${cfg.httpPort}`;
+  const scheme = cfg.tlsCert && cfg.tlsKey ? "https" : "http";
+  const host =
+    typeof address === "object" && address !== null && address.address !== "::"
+      ? address.address
+      : cfg.httpHost;
+  const port = typeof address === "object" && address !== null ? address.port : cfg.httpPort;
+  const httpUrl = `${scheme}://${host}:${port}`;
 
   console.log(`[daemon] bridges socket: ${cfg.socketPath}`);
-  console.log(`[daemon] http:           ${httpUrl}`);
+  console.log(`[daemon] listening:      ${httpUrl}`);
+  if (cfg.tlsCert && cfg.tlsKey) console.log(`[daemon] tls cert:        ${cfg.tlsCert}`);
   console.log(`[daemon] auth:           ${cfg.auth ? "bearer token" : "DISABLED (dev)"}`);
   if (cfg.auth) console.log(`[daemon] token:         ${cfg.token}`);
   console.log(

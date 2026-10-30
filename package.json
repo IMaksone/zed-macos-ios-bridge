@@ -10,12 +10,14 @@
   },
   "scripts": {
     "build": "pnpm -r --if-present build",
+    "bundle": "pnpm -r --if-present build && node scripts/bundle.mjs",
     "test": "pnpm -r --if-present test",
     "format": "prettier --write .",
     "check": "pnpm build && pnpm test"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "esbuild": "^0.28.2",
     "prettier": "^3.4.0"
   }
 }
