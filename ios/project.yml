@@ -1,0 +1,37 @@
+name: ZedAgent
+options:
+  bundleIdPrefix: com.imaksone
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGN_IDENTITY: ""
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGNING_ALLOWED: "NO"
+targets:
+  ZedAgent:
+    type: application
+    platform: iOS
+    sources:
+      - path: ZedAgent
+    info:
+      path: ZedAgent/Info.plist
+      properties:
+        CFBundleDisplayName: Zed Agent
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSAppTransportSecurity:
+          # Dev: plain http over LAN/tailnet. Tighten with Tailscale certs (stage 4).
+          NSAllowsArbitraryLoads: true
+        ITSAppUsesNonExemptEncryption: false
+schemes:
+  ZedAgent:
+    build:
+      targets:
+        ZedAgent: all
+    run:
+      config: Debug

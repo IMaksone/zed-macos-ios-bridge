@@ -1,0 +1,358 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		15C7594A67F28F969D29EFD3 /* ZedAgentApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0ECC6218136C3423A88409 /* ZedAgentApp.swift */; };
+		5CE34376A79E2D72D515920D /* ApiClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93826F91169B865FDB01C98F /* ApiClient.swift */; };
+		7CBD6A483BF5BAF13D6254AD /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BC7D787F9A95360837053FF /* Store.swift */; };
+		93D46A25E13205C8D440C28B /* TranscriptItemView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2BA01682D33E9DF9C1070A2 /* TranscriptItemView.swift */; };
+		944F7631ECB8D339B877A9A1 /* ProjectsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDA6EABAA76B8745562B7795 /* ProjectsView.swift */; };
+		B2FFEB4348F2EEF96A5DB8EE /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B92A1C0C8D2518BF03EE6B7 /* ChatView.swift */; };
+		E380575D54B51B77B1F0E8AD /* ThreadListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F12FD4E46A80557297C5DB17 /* ThreadListView.swift */; };
+		EF9AD99B08B490C54168447A /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE7976FE713555426F1CB201 /* Models.swift */; };
+		FB828020FA2F1C49551997CD /* StreamClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ACA5B4140540E8F3C769E8C /* StreamClient.swift */; };
+		FDD356963C6C6EE0556C05FA /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF03164468D4CD87EEC7D658 /* SettingsView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		0BC7D787F9A95360837053FF /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
+		4ACA5B4140540E8F3C769E8C /* StreamClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamClient.swift; sourceTree = "<group>"; };
+		4B92A1C0C8D2518BF03EE6B7 /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
+		681D24D1631FEAC1683A250B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		93826F91169B865FDB01C98F /* ApiClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApiClient.swift; sourceTree = "<group>"; };
+		AE0ECC6218136C3423A88409 /* ZedAgentApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZedAgentApp.swift; sourceTree = "<group>"; };
+		BE7976FE713555426F1CB201 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		BF03164468D4CD87EEC7D658 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		D07E875FA2E6FA45F5B8A831 /* ZedAgent.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = ZedAgent.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		E2BA01682D33E9DF9C1070A2 /* TranscriptItemView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptItemView.swift; sourceTree = "<group>"; };
+		F12FD4E46A80557297C5DB17 /* ThreadListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThreadListView.swift; sourceTree = "<group>"; };
+		FDA6EABAA76B8745562B7795 /* ProjectsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectsView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		19DA4CBDF9BF690C809620EC /* Threads */ = {
+			isa = PBXGroup;
+			children = (
+				FDA6EABAA76B8745562B7795 /* ProjectsView.swift */,
+				F12FD4E46A80557297C5DB17 /* ThreadListView.swift */,
+			);
+			path = Threads;
+			sourceTree = "<group>";
+		};
+		2044A0C34A69AC09F347277A /* ZedAgent */ = {
+			isa = PBXGroup;
+			children = (
+				681D24D1631FEAC1683A250B /* Info.plist */,
+				AE0ECC6218136C3423A88409 /* ZedAgentApp.swift */,
+				8423141B331FCE7129AD1D1D /* Chat */,
+				28745DB82AF84FC340AE7ACB /* Connection */,
+				A1683A45427F31C121F9A21B /* Settings */,
+				19DA4CBDF9BF690C809620EC /* Threads */,
+			);
+			path = ZedAgent;
+			sourceTree = "<group>";
+		};
+		28745DB82AF84FC340AE7ACB /* Connection */ = {
+			isa = PBXGroup;
+			children = (
+				93826F91169B865FDB01C98F /* ApiClient.swift */,
+				BE7976FE713555426F1CB201 /* Models.swift */,
+				0BC7D787F9A95360837053FF /* Store.swift */,
+				4ACA5B4140540E8F3C769E8C /* StreamClient.swift */,
+			);
+			path = Connection;
+			sourceTree = "<group>";
+		};
+		8423141B331FCE7129AD1D1D /* Chat */ = {
+			isa = PBXGroup;
+			children = (
+				4B92A1C0C8D2518BF03EE6B7 /* ChatView.swift */,
+				E2BA01682D33E9DF9C1070A2 /* TranscriptItemView.swift */,
+			);
+			path = Chat;
+			sourceTree = "<group>";
+		};
+		92116631A9FBD3F014E86096 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				D07E875FA2E6FA45F5B8A831 /* ZedAgent.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A1683A45427F31C121F9A21B /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				BF03164468D4CD87EEC7D658 /* SettingsView.swift */,
+			);
+			path = Settings;
+			sourceTree = "<group>";
+		};
+		C7B466506BE6F776E46725CA = {
+			isa = PBXGroup;
+			children = (
+				2044A0C34A69AC09F347277A /* ZedAgent */,
+				92116631A9FBD3F014E86096 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		239D68A2DAA0C8C596CDF964 /* ZedAgent */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 833191219076F3673F1072F7 /* Build configuration list for PBXNativeTarget "ZedAgent" */;
+			buildPhases = (
+				F86A1524BEF2B583D2C905E9 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ZedAgent;
+			packageProductDependencies = (
+			);
+			productName = ZedAgent;
+			productReference = D07E875FA2E6FA45F5B8A831 /* ZedAgent.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		D52088C3F98BB1CB2D69C513 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+				};
+			};
+			buildConfigurationList = 3EA76FC04AB9849476F915C3 /* Build configuration list for PBXProject "ZedAgent" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = C7B466506BE6F776E46725CA;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 92116631A9FBD3F014E86096 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				239D68A2DAA0C8C596CDF964 /* ZedAgent */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		F86A1524BEF2B583D2C905E9 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5CE34376A79E2D72D515920D /* ApiClient.swift in Sources */,
+				B2FFEB4348F2EEF96A5DB8EE /* ChatView.swift in Sources */,
+				EF9AD99B08B490C54168447A /* Models.swift in Sources */,
+				944F7631ECB8D339B877A9A1 /* ProjectsView.swift in Sources */,
+				FDD356963C6C6EE0556C05FA /* SettingsView.swift in Sources */,
+				7CBD6A483BF5BAF13D6254AD /* Store.swift in Sources */,
+				FB828020FA2F1C49551997CD /* StreamClient.swift in Sources */,
+				E380575D54B51B77B1F0E8AD /* ThreadListView.swift in Sources */,
+				93D46A25E13205C8D440C28B /* TranscriptItemView.swift in Sources */,
+				15C7594A67F28F969D29EFD3 /* ZedAgentApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		7D3C9E0F5333020B2627FC86 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = ZedAgent/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.imaksone.ZedAgent;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		990CCF53B3EEC932BD243041 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_IDENTITY = "";
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		A8CA41D00C3CBCE82D38623E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = ZedAgent/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.imaksone.ZedAgent;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		E4676B47AD11FC96CC5ABDF7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_IDENTITY = "";
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		3EA76FC04AB9849476F915C3 /* Build configuration list for PBXProject "ZedAgent" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				990CCF53B3EEC932BD243041 /* Debug */,
+				E4676B47AD11FC96CC5ABDF7 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		833191219076F3673F1072F7 /* Build configuration list for PBXNativeTarget "ZedAgent" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7D3C9E0F5333020B2627FC86 /* Debug */,
+				A8CA41D00C3CBCE82D38623E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = D52088C3F98BB1CB2D69C513 /* Project object */;
+}

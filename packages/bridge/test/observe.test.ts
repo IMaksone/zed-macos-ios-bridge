@@ -110,7 +110,9 @@ test("observer: session/load emits session/added (regression: pre-created sessio
   const h = harness();
   h.client('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}');
   h.agent('{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}');
-  h.client('{"jsonrpc":"2.0","id":2,"method":"session/load","params":{"sessionId":"s-load","cwd":"/w"}}');
+  h.client(
+    '{"jsonrpc":"2.0","id":2,"method":"session/load","params":{"sessionId":"s-load","cwd":"/w"}}',
+  );
   h.agent('{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s-load"}}');
   const added = h.events.filter((e) => e.type === "session/added");
   assert.equal(added.length, 1);
@@ -118,24 +120,41 @@ test("observer: session/load emits session/added (regression: pre-created sessio
   // replay updates before the load response also register the session silently,
   // and the response must still emit exactly one added event
   h.client('{"jsonrpc":"2.0","id":3,"method":"session/load","params":{"sessionId":"s-replay"}}');
-  h.agent('{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s-replay","update":{"sessionUpdate":"agent_message_chunk","messageId":"m1","content":{"type":"text","text":"x"}}}}');
+  h.agent(
+    '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s-replay","update":{"sessionUpdate":"agent_message_chunk","messageId":"m1","content":{"type":"text","text":"x"}}}}',
+  );
   h.agent('{"jsonrpc":"2.0","id":3,"result":{"sessionId":"s-replay"}}');
-  assert.equal(h.events.filter((e) => e.type === "session/added" && (e as { session: { sessionId: string } }).session.sessionId === "s-replay").length, 1);
+  assert.equal(
+    h.events.filter(
+      (e) =>
+        e.type === "session/added" &&
+        (e as { session: { sessionId: string } }).session.sessionId === "s-replay",
+    ).length,
+    1,
+  );
 });
 
 test("observer tracks Zed config options for remote threads", () => {
   const h = harness();
   h.client('{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/w"}}');
   h.agent('{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s9"}}');
-  h.client('{"jsonrpc":"2.0","id":3,"method":"session/set_config_option","params":{"sessionId":"s9","configId":"model","value":"m1"}}');
-  h.client('{"jsonrpc":"2.0","id":4,"method":"session/set_config_option","params":{"sessionId":"s9","configId":"effort","value":"max"}}');
-  h.client('{"jsonrpc":"2.0","id":5,"method":"session/set_config_option","params":{"sessionId":"s9","configId":"model","value":"m2"}}');
+  h.client(
+    '{"jsonrpc":"2.0","id":3,"method":"session/set_config_option","params":{"sessionId":"s9","configId":"model","value":"m1"}}',
+  );
+  h.client(
+    '{"jsonrpc":"2.0","id":4,"method":"session/set_config_option","params":{"sessionId":"s9","configId":"effort","value":"max"}}',
+  );
+  h.client(
+    '{"jsonrpc":"2.0","id":5,"method":"session/set_config_option","params":{"sessionId":"s9","configId":"model","value":"m2"}}',
+  );
   assert.deepEqual(h.observer.latestConfigValues(), { model: "m2", effort: "max" });
 });
 
 test("observer harvests currentValue from session/load response (Zed does not re-send configs after load)", () => {
   const h = harness();
-  h.client('{"jsonrpc":"2.0","id":2,"method":"session/load","params":{"sessionId":"s8","cwd":"/w"}}');
+  h.client(
+    '{"jsonrpc":"2.0","id":2,"method":"session/load","params":{"sessionId":"s8","cwd":"/w"}}',
+  );
   h.agent(
     '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s8","configOptions":[{"id":"model","type":"select","currentValue":"zai/glm"},{"id":"effort","type":"select","currentValue":"max"}]}}',
   );

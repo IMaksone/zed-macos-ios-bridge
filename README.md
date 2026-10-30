@@ -18,8 +18,8 @@ Zed UI ◀──▶ [bridge: tee + inject] ◀──▶ opencode acp (ACP v1, nd
 | ---- | ------------------------------------------------- | ------------------------------------------------------------------ |
 | 0    | Разведка трафика: логгер-прокси + probe           | ✅ [docs/stage0-findings.md](docs/stage0-findings.md)              |
 | 1    | Прозрачный прокси: tee, реестр, статусы busy/idle | ✅ `acp-proxy`, покрыто тестами incl. e2e                          |
-| 2    | Daemon: REST/WS, инъекции, гонка разрешений, ntfy | ✅ Fastify REST + WS `/stream`, транскрипт-кэш, bearer-токен, ntfy |
-| 3    | iOS-приложение                                    | ⬜ следующая                                                       |
+| 2    | Daemon: REST/WS, инъекции, гонка разрешений, ntfy | ✅ принят вживую: тред с «телефона», live-транскрипт, смена модели |
+| 3    | iOS-приложение                                    | 🔶 собрано, подключается в симуляторе; остался прогон на iPhone    |
 | 4    | Упаковка: pkg, launchd, QR-pairing                | ⬜                                                                 |
 
 ## Устройство
@@ -114,6 +114,20 @@ pnpm test      # юнит + e2e (mock-агент + фейковый daemon че�
 
 Env-переопределения: `ZOR_STATE_DIR` (по умолчанию `~/.zed-opencode-remote`),
 `ZOR_SOCK`, `ZOR_LOG_DIR`, `ZOR_OPENCODE_BIN`.
+
+## Этап 3: iOS-приложение (ZedAgent)
+
+SwiftUI (iOS 17+), без сторонних зависимостей: проекты → треды → чат, композер,
+«Стоп», баннер разрешений, рендер thought/tool/usage, WS live-обновления с
+реконнектом. Подробнее — [ios/README.md](ios/README.md).
+
+```bash
+cd ios && xcodegen generate && open ZedAgent.xcodeproj   # Cmd+R
+```
+
+Симулятор ходит на `http://127.0.0.1:8787` напрямую; физический iPhone — через
+Tailscale (поднять демон с `ZOR_HTTP_HOST=0.0.0.0`, в настройках приложения
+указать tailnet-адрес мака и токен из `~/.zed-opencode-remote/config.json`).
 
 ## Известные ограничения (план §8)
 

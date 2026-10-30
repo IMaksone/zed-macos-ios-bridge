@@ -6,3 +6,9 @@ logs/
 *.sock
 .DS_Store
 .env
+
+# Xcode (ZedAgent.xcodeproj коммитим; артефакты — нет)
+ios/**/*.xcodeproj/xcuserdata/
+ios/**/*.xcodeproj/project.xcworkspace/xcuserdata/
+ios/DerivedData/
+*.xcresult
