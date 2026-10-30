@@ -14,13 +14,13 @@ Zed UI ◀──▶ [bridge: tee + inject] ◀──▶ opencode acp (ACP v1, nd
 
 ## Статус по этапам (план §9)
 
-| Этап | Что                                               | Статус                                                                                                                                                                            |
-| ---- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0    | Разведка трафика: логгер-прокси + probe           | 🔶 ядро готово (`acp-log`, `scripts/probe-agent.mjs`), реальные ответы агента сняты ([docs/stage0-findings.md](docs/stage0-findings.md)); осталась сессия в самом Zed (`use-log`) |
-| 1    | Прозрачный прокси: tee, реестр, статусы busy/idle | ✅ `acp-proxy` + dev-daemon, покрыто тестами incl. e2e                                                                                                                            |
-| 2    | Daemon: REST/WS, инъекции, гонка разрешений, ntfy | 🔶 ядро готово: registry, bridge↔daemon протокол, инъекции, гонка разрешений; REST/WS — дальше                                                                                    |
-| 3    | iOS-приложение                                    | ⬜                                                                                                                                                                                |
-| 4    | Упаковка: pkg, launchd, QR-pairing                | ⬜                                                                                                                                                                                |
+| Этап | Что                                               | Статус                                                             |
+| ---- | ------------------------------------------------- | ------------------------------------------------------------------ |
+| 0    | Разведка трафика: логгер-прокси + probe           | ✅ [docs/stage0-findings.md](docs/stage0-findings.md)              |
+| 1    | Прозрачный прокси: tee, реестр, статусы busy/idle | ✅ `acp-proxy`, покрыто тестами incl. e2e                          |
+| 2    | Daemon: REST/WS, инъекции, гонка разрешений, ntfy | ✅ Fastify REST + WS `/stream`, транскрипт-кэш, bearer-токен, ntfy |
+| 3    | iOS-приложение                                    | ⬜ следующая                                                       |
+| 4    | Упаковка: pkg, launchd, QR-pairing                | ⬜                                                                 |
 
 ## Устройство
 
@@ -68,26 +68,41 @@ node scripts/probe-agent.mjs --cwd "$PWD"
 node scripts/probe-agent.mjs --prompt "что угодно"   # реальный ход агента
 ```
 
-## Этап 1: прозрачный прокси + dev-daemon
+## Этапы 1–2: прозрачный прокси + daemon (REST/WS)
 
 ```bash
-./scripts/setup.sh use-proxy
-./scripts/setup.sh daemon        # в другом терминале; поток событий + ручные команды
+./scripts/setup.sh use-proxy            # Zed → acp-proxy
+./scripts/setup.sh daemon               # интерактивно (TTY): REPL для команд
+# или в фоне:
+nohup node packages/daemon/dist/src/main.js >> ~/.zed-opencode-remote/daemon.log 2>&1 &
 ```
 
-В dev-daemon можно отправлять команды в bridge:
+Daemon (по умолчанию `127.0.0.1:8787`, токен в `~/.zed-opencode-remote/config.json`):
 
-```
-ping
-{"cmd":{"type":"cmd/prompt","id":"c1","sessionId":"<sessId>","prompt":[{"type":"text","text":"привет из телефона"}]}}
-{"cmd":{"type":"cmd/session/new","id":"c2"}}
-{"cmd":{"type":"cmd/session/list","id":"c3","cwd":"/path/to/project"}}
-{"cmd":{"type":"cmd/permission/respond","id":"c4","requestId":"<permId>","update":{"outcome":{"outcome":"selected","optionId":"once"}}}}
+| Метод                                                   | Назначение                                                                         |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `GET /health`                                           | liveness (без auth)                                                                |
+| `GET /projects`                                         | проекты (bridge-инстансы) с их live-тредами                                        |
+| `GET /projects/:id/threads`                             | live + история (`session/list`)                                                    |
+| `POST /projects/:id/threads`                            | создать тред с телефона                                                            |
+| `GET /threads/:id/messages`                             | кэшированный транскрипт (дедуп по messageId/toolCallId)                            |
+| `POST /threads/:id/message`                             | отправить сообщение (`{"text":"..."}`, `wait:true` — ждать конца хода; busy → 409) |
+| `POST /threads/:id/cancel`                              | стоп хода                                                                          |
+| `GET /permissions` / `POST /permissions/:reqId/respond` | гонка разрешений (`{"optionId":"once"}`)                                           |
+| `WS /stream?token=…`                                    | живые события (первое — `daemon/hello` со снапшотом)                               |
+
+```bash
+TOKEN=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.env.HOME+"/.zed-opencode-remote/config.json","utf8")).token)')
+curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8787/projects
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"text":"привет из телефона"}' http://127.0.0.1:8787/threads/<sessId>/message
 ```
 
-Ответы приходят как события `cmd/result`. Инъекции `session/prompt` видны в UI
-Zed live (агент стримит `session/update` в общий канал); ответ на инъекцию
-гасится — Zed не видит чужих id.
+Пуши (ntfy, self-hosted): `ZOR_NTFY_URL=https://ntfy.example.com` (+ `ZOR_NTFY_TOPIC`) —
+приходят «Требуется разрешение» и «Ход завершён».
+
+Env демона: `ZOR_SOCK`, `ZOR_HTTP_HOST`, `ZOR_HTTP_PORT`, `ZOR_TOKEN`,
+`ZOR_NTFY_URL`, `ZOR_NTFY_TOPIC`, `ZOR_NO_AUTH=1` (dev).
 
 ## Разработка
 

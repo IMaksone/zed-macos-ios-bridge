@@ -115,14 +115,28 @@ retry-статусы, компакция. Транскрипт-рендерер 
 а не `session/request_permission`:
 
 ```json
-{ "mode": "form", "sessionId": "…", "toolCallId": "call_…", "message": "Questions",
-  "requestedSchema": { "type": "object", "properties": { "q0": { "type": "string",
-    "title": "Доступ к файлам", "oneOf": [{ "const": "…", "title": "…", "description": "…" }] } } } }
+{
+  "mode": "form",
+  "sessionId": "…",
+  "toolCallId": "call_…",
+  "message": "Questions",
+  "requestedSchema": {
+    "type": "object",
+    "properties": {
+      "q0": {
+        "type": "string",
+        "title": "Доступ к файлам",
+        "oneOf": [{ "const": "…", "title": "…", "description": "…" }]
+      }
+    }
+  }
+}
 ```
 
 Ответ Zed: `{ "action": "accept", "content": { "q0": "…", "q1": "…" } }`.
 
 Следствия:
+
 - `elicitation/create` имеет тот же JSON-RPC контракт «ровно один ответ» →
   **брокер гонки (permbroker) переиспользуется для элицитаций** в v2.
 - `session/request_permission` с diff-контентом не возник (не было write/execute
@@ -130,14 +144,14 @@ retry-статусы, компакция. Транскрипт-рендерер 
 
 ## Фактические методы Zed → агент (z2a)
 
-| Метод | Наблюдения |
-|---|---|
-| `initialize` | capabilities выше; `clientInfo: zed 1.26.2` |
-| `session/new` | `{cwd, mcpServers: []}` — **Zed всегда шлёт mcpServers** (пустой массив) |
-| `session/load` | `{mcpServers: [], cwd, sessionId}` — reopen треда |
-| `session/prompt` | `{sessionId, prompt:[{type:"text",text}]}` |
+| Метод                       | Наблюдения                                                                                                             |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `initialize`                | capabilities выше; `clientInfo: zed 1.26.2`                                                                            |
+| `session/new`               | `{cwd, mcpServers: []}` — **Zed всегда шлёт mcpServers** (пустой массив)                                               |
+| `session/load`              | `{mcpServers: [], cwd, sessionId}` — reopen треда                                                                      |
+| `session/prompt`            | `{sessionId, prompt:[{type:"text",text}]}`                                                                             |
 | `session/set_config_option` | `{sessionId, configId, value}` — реальными были `model`, `effort`, `mode` (id из `configOptions` ответа `session/new`) |
-| `initialized` | notification |
+| `initialized`               | notification                                                                                                           |
 
 ## `session/load` → полный replay транскрипта
 
@@ -149,15 +163,15 @@ agent_thought_chunk, tool_call/tool_call_update, agent_message_chunk).
 
 ## Словарь `sessionUpdate` (гистограмма реальной сессии)
 
-| sessionUpdate | Поля | Счёт |
-|---|---|---|
-| `agent_thought_chunk` | `messageId` (суффикс `:reasoning:N`), `content{text}` | 214 |
-| `tool_call_update` | `toolCallId`, `status: in_progress|completed`, `locations[{path}]`, `content[{type:"content",content:{type:"text"}}]`, `rawOutput` | 162 |
-| `tool_call` | `toolCallId`, `name`, `title`, `kind` (напр. `read`), `status: pending`, `locations`, `rawInput` | 149 |
-| `agent_message_chunk` | `messageId`, `content{text}` | 132 |
-| `usage_update` | `used`, `size`, `cost{amount,currency}` | 3 |
-| `user_message_chunk` | `messageId`, `content{text}` | 2 |
-| `available_commands_update` | `availableCommands[{name,description}]` | 2 |
+| sessionUpdate               | Поля                                                                                             | Счёт                                                                                            |
+| --------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `agent_thought_chunk`       | `messageId` (суффикс `:reasoning:N`), `content{text}`                                            | 214                                                                                             |
+| `tool_call_update`          | `toolCallId`, `status: in_progress                                                               | completed`, `locations[{path}]`, `content[{type:"content",content:{type:"text"}}]`, `rawOutput` | 162 |
+| `tool_call`                 | `toolCallId`, `name`, `title`, `kind` (напр. `read`), `status: pending`, `locations`, `rawInput` | 149                                                                                             |
+| `agent_message_chunk`       | `messageId`, `content{text}`                                                                     | 132                                                                                             |
+| `usage_update`              | `used`, `size`, `cost{amount,currency}`                                                          | 3                                                                                               |
+| `user_message_chunk`        | `messageId`, `content{text}`                                                                     | 2                                                                                               |
+| `available_commands_update` | `availableCommands[{name,description}]`                                                          | 2                                                                                               |
 
 Не возникли в этой сессии (ожидаются в coding-потоках): `plan`, retry-статусы,
 компакция, `session/request_permission`.
@@ -165,8 +179,17 @@ agent_thought_chunk, tool_call/tool_call_update, agent_message_chunk).
 ## Ответ на `session/prompt`
 
 ```json
-{ "stopReason": "end_turn", "usage": { "inputTokens": 463, "outputTokens": 9,
-  "totalTokens": 5067, "thoughtTokens": 51, "cachedReadTokens": 4544 }, "_meta": {} }
+{
+  "stopReason": "end_turn",
+  "usage": {
+    "inputTokens": 463,
+    "outputTokens": 9,
+    "totalTokens": 5067,
+    "thoughtTokens": 51,
+    "cachedReadTokens": 4544
+  },
+  "_meta": {}
+}
 ```
 
 → на телефоне: статус хода + расход токенов.

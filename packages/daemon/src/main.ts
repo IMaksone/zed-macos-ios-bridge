@@ -1,119 +1,124 @@
 /**
- * Dev daemon (stage 1 verification tool; full REST/WS API arrives in stage 2).
+ * zed-opencode-remote daemon.
  *
- * Listens on the unix socket, registers bridges, prints the live event stream
- * and forwards manual commands typed on stdin to a bridge:
+ *   unix socket  ← bridges (acp-proxy instances spawned by Zed)
+ *   HTTP + WS    ← clients (iPhone over Tailscale; localhost for dev)
  *
- *   pnpm --filter @zor/daemon start
- *   > {"bridge":"<bridgeId>","cmd":{"type":"cmd/ping","id":"p1"}}
- *   > ping 2            # shortcut: cmd/ping to bridge #2 (omitted → first)
+ *   node dist/src/main.js [--sock PATH] [--http-host HOST] [--http-port PORT]
+ *
+ * Auth: bearer token from ~/.zed-opencode-remote/config.json (auto-created).
+ * Env: ZOR_SOCK, ZOR_HTTP_HOST, ZOR_HTTP_PORT, ZOR_TOKEN, ZOR_NTFY_URL,
+ *      ZOR_NTFY_TOPIC, ZOR_NO_AUTH=1 (dev).
  */
-import { createServer, type Socket } from "node:net";
 import { createInterface } from "node:readline";
-import { existsSync, unlinkSync } from "node:fs";
-import { defaultSocketPath } from "@zor/shared";
-import { BridgeRegistry } from "./registry.js";
+import { buildServer } from "./api.js";
+import { BridgeHub } from "./bridges.js";
+import { loadConfig, type DaemonConfig } from "./config.js";
+import { attachNotifications, Notifier } from "./notify.js";
 
-const sockPath = process.argv[2] ?? defaultSocketPath();
-const registry = new BridgeRegistry();
-const sockets = new Map<string, Socket>();
-
-if (existsSync(sockPath)) unlinkSync(sockPath);
-
-const server = createServer((sock) => {
-  let buffer = "";
-  sock.on("data", (chunk) => {
-    buffer += chunk.toString("utf8");
-    let idx = buffer.indexOf("\n");
-    while (idx !== -1) {
-      const line = buffer.slice(0, idx).trim();
-      buffer = buffer.slice(idx + 1);
-      if (line) handleLine(sock, line);
-      idx = buffer.indexOf("\n");
-    }
-  });
-  sock.on("close", () => {
-    for (const [id, s] of sockets) {
-      if (s === sock) {
-        sockets.delete(id);
-        registry.disconnect(id);
-        log(`bridge disconnected: ${id}`);
-      }
-    }
-  });
-  sock.on("error", () => {});
-});
-
-function handleLine(sock: Socket, line: string): void {
-  let value: Record<string, unknown>;
-  try {
-    value = JSON.parse(line) as Record<string, unknown>;
-  } catch {
-    return;
+function parseArgs(argv: string[]): Partial<DaemonConfig> {
+  const overrides: Partial<DaemonConfig> = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    if (a === "--sock") overrides.socketPath = argv[++i];
+    else if (a === "--http-host") overrides.httpHost = argv[++i];
+    else if (a === "--http-port") overrides.httpPort = Number(argv[++i]);
   }
-  const type = value["type"];
-  if (typeof type !== "string") return;
-  if (type === "bridge/hello") {
-    registry.hello(value as unknown as Parameters<typeof registry.hello>[0]);
-    const bridgeId = value["bridgeId"] as string;
-    sockets.set(bridgeId, sock);
-    log(
-      `bridge connected: ${bridgeId} cwd=${String(value["cwd"])} sessions=${(value["sessions"] as unknown[] | undefined)?.length ?? 0}`,
-    );
-    return;
-  }
-  registry.applyEvent(value as unknown as Parameters<typeof registry.applyEvent>[0]);
-  log(`event: ${line.slice(0, 240)}`);
+  return overrides;
 }
 
-function sendCmd(target: string | undefined, cmd: unknown): void {
-  const bridgeId = target ?? sockets.keys().next().value;
-  if (!bridgeId) {
-    log("no bridge connected");
-    return;
-  }
-  const sock = sockets.get(bridgeId);
-  if (!sock?.writable) {
-    log(`bridge not writable: ${bridgeId}`);
-    return;
-  }
-  sock.write(JSON.stringify(cmd) + "\n");
-  log(`→ ${bridgeId}: ${JSON.stringify(cmd).slice(0, 160)}`);
-}
+async function main(): Promise<void> {
+  const cfg = loadConfig(parseArgs(process.argv.slice(2)));
 
-const rl = createInterface({ input: process.stdin });
-rl.on("line", (line) => {
-  const text = line.trim();
-  if (!text) return;
-  if (text === "quit" || text === "exit") {
-    server.close(() => process.exit(0));
-    return;
-  }
-  if (text.startsWith("ping")) {
-    const n = text.split(/\s+/)[1];
-    const bridgeId = n ? [...sockets.keys()][Number(n) - 1] : undefined;
-    sendCmd(bridgeId, { type: "cmd/ping", id: `p${Date.now()}` });
-    return;
-  }
-  try {
-    const parsed = JSON.parse(text) as { bridge?: string; cmd?: unknown };
-    if (parsed.cmd) sendCmd(parsed.bridge, parsed.cmd);
-    else log(`unrecognized input: ${text.slice(0, 80)}`);
-  } catch {
-    log(`unparseable input: ${text.slice(0, 80)}`);
-  }
-});
+  const hub = new BridgeHub();
+  await hub.listen(cfg.socketPath);
 
-function log(message: string): void {
-  process.stdout.write(`[daemon] ${message}\n`);
-}
+  const notifier = new Notifier(cfg.ntfyUrl, cfg.ntfyTopic);
+  attachNotifications(hub, notifier);
 
-server.listen(sockPath, () => {
-  log(`listening on ${sockPath}`);
-  log(
-    'type `ping` to ping the first bridge, or a JSON like {"bridge":"<id>","cmd":{...}}; quit to exit',
+  const app = buildServer(hub, cfg);
+  await app.listen({ host: cfg.httpHost, port: cfg.httpPort });
+  const address = app.server.address();
+  const httpUrl =
+    typeof address === "object" && address !== null
+      ? `http://${address.address === "::" ? "localhost" : address.address}:${address.port}`
+      : `http://${cfg.httpHost}:${cfg.httpPort}`;
+
+  console.log(`[daemon] bridges socket: ${cfg.socketPath}`);
+  console.log(`[daemon] http:           ${httpUrl}`);
+  console.log(`[daemon] auth:           ${cfg.auth ? "bearer token" : "DISABLED (dev)"}`);
+  if (cfg.auth) console.log(`[daemon] token:         ${cfg.token}`);
+  console.log(
+    `[daemon] ntfy:           ${notifier.enabled ? `${cfg.ntfyUrl}/${cfg.ntfyTopic}` : "disabled"}`,
   );
-});
-server.on("close", () => {
-  if (existsSync(sockPath)) unlinkSync(sockPath);
+  console.log(
+    `[daemon] try:            curl -H "Authorization: Bearer <token>" ${httpUrl}/projects`,
+  );
+
+  hub.onEvent((ev) => {
+    if (ev.type === "bridge/hello")
+      console.log(`[daemon] bridge connected: cwd=${ev.cwd} pid=${ev.pid}`);
+    if (ev.type === "bridge/exit")
+      console.log(`[daemon] bridge exited: ${ev.bridgeId.slice(0, 8)}…`);
+  });
+
+  // debug REPL (interactive TTY only): `ping` → first bridge; {"cmd":{...}}; quit
+  if (process.stdin.isTTY) {
+    const rl = createInterface({ input: process.stdin });
+    rl.on("line", (line) => {
+      const text = line.trim();
+      if (!text) return;
+      if (text === "quit" || text === "exit") {
+        void shutdown();
+        return;
+      }
+      const first = hub.registry.list()[0];
+      if (!first) {
+        console.log("[daemon] no bridge connected (open a Zed agent panel)");
+        return;
+      }
+      if (text === "ping") {
+        void hub
+          .sendCommand(first.bridgeId, { type: "cmd/ping" }, 5000)
+          .then((r) => console.log("[daemon] pong:", JSON.stringify(r).slice(0, 200)))
+          .catch((err) => console.log(`[daemon] ping failed: ${String(err)}`));
+        return;
+      }
+      try {
+        const parsed = JSON.parse(text) as { cmd?: Record<string, unknown> };
+        if (parsed.cmd && typeof parsed.cmd["type"] === "string") {
+          void hub
+            .sendCommand(first.bridgeId, parsed.cmd as never, 60_000)
+            .then((r) => console.log("[daemon] result:", JSON.stringify(r).slice(0, 300)))
+            .catch((err) => console.log(`[daemon] command failed: ${String(err)}`));
+          return;
+        }
+      } catch {
+        // fallthrough
+      }
+      console.log('[daemon] commands: ping | {"cmd":{"type":"cmd/session/list"}} | quit');
+    });
+    rl.on("close", () => void shutdown());
+  }
+
+  let closing = false;
+  async function shutdown(): Promise<void> {
+    if (closing) return;
+    closing = true;
+    console.log("[daemon] shutting down…");
+    try {
+      await app.close();
+    } catch {
+      // ignore
+    }
+    await hub.close();
+    process.exit(0);
+  }
+  process.on("SIGINT", () => void shutdown());
+  process.on("SIGTERM", () => void shutdown());
+}
+
+main().catch((err) => {
+  console.error("[daemon] fatal:", err);
+  process.exit(1);
 });

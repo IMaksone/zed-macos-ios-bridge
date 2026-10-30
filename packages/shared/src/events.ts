@@ -152,6 +152,12 @@ export type BridgeCommandResult =
   | { type: "cmd/result"; id: string; ok: true; result: unknown }
   | { type: "cmd/result"; id: string; ok: false; error: string };
 
+/** Omit that distributes over unions (plain Omit collapses union members). */
+export type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+
+/** A DaemonCommand without the correlation id (daemon assigns it). */
+export type DaemonCommandInput = DistributiveOmit<DaemonCommand, "id">;
+
 export type BridgeToDaemon = BridgeEvent | BridgeCommandResult;
 
 /** Methods relayed via `wire/message` (everything else is bridge-internal noise). */
