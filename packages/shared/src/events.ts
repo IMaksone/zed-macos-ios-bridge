@@ -164,6 +164,7 @@ export const RELAYED_METHODS = new Set<string>([
   "session/cancel",
   "session/update",
   "session/request_permission",
+  "session/set_config_option",
   "session/list",
   "session/resume",
   "session/fork",
@@ -171,4 +172,5 @@ export const RELAYED_METHODS = new Set<string>([
   "session/close",
   "session/retry",
   "session/compact",
+  "elicitation/create",
 ]);
