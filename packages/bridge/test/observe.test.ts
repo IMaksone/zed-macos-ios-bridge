@@ -133,6 +133,15 @@ test("observer tracks Zed config options for remote threads", () => {
   assert.deepEqual(h.observer.latestConfigValues(), { model: "m2", effort: "max" });
 });
 
+test("observer harvests currentValue from session/load response (Zed does not re-send configs after load)", () => {
+  const h = harness();
+  h.client('{"jsonrpc":"2.0","id":2,"method":"session/load","params":{"sessionId":"s8","cwd":"/w"}}');
+  h.agent(
+    '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s8","configOptions":[{"id":"model","type":"select","currentValue":"zai/glm"},{"id":"effort","type":"select","currentValue":"max"}]}}',
+  );
+  assert.deepEqual(h.observer.latestConfigValues(), { model: "zai/glm", effort: "max" });
+});
+
 test("observer relays wire messages only for known ACP methods", () => {
   const h = harness();
   h.client('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}');

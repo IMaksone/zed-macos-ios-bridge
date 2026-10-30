@@ -40,6 +40,19 @@ export class Observer {
     return Object.fromEntries(this.#configValues);
   }
 
+  /** Harvest `configOptions[].currentValue` from session/new|load responses. */
+  #harvestConfigOptions(result: Record<string, unknown> | null): void {
+    const options = result?.["configOptions"];
+    if (!Array.isArray(options)) return;
+    for (const opt of options) {
+      const rec = asRecord(opt);
+      const configId = str(rec?.["id"]);
+      if (configId && rec && "currentValue" in rec) {
+        this.#configValues.set(configId, rec["currentValue"]);
+      }
+    }
+  }
+
   /** Zed → agent message (already decided to be forwarded). */
   onClientMessage(msg: JsonRpcMessage): void {
     this.#relay("z2a", msg);
@@ -128,6 +141,7 @@ export class Observer {
             origin: "zed",
           });
         }
+        this.#harvestConfigOptions(result);
         return;
       }
       const loadId = this.#pendingLoad.get(msg.id);
@@ -138,6 +152,9 @@ export class Observer {
         // always emit: the session may exist silently (pre-created on the
         // request) — the daemon registry still needs the added event
         this.#addSession(sessionId, { origin: "zed" });
+        // Zed does not re-send set_config_option after load — the response's
+        // configOptions.currentValue is the persistent session config
+        this.#harvestConfigOptions(result);
         return;
       }
       const promptSession = this.#pendingPrompt.get(msg.id);
