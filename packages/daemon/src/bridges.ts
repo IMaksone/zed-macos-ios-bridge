@@ -20,6 +20,19 @@ export interface OpenPermission {
   createdAt: number;
 }
 
+/** Agent question (`elicitation/create`): a form or url the user must answer. */
+export interface OpenElicitation {
+  requestId: JsonRpcId;
+  bridgeId: string;
+  sessionId: string;
+  mode?: string;
+  message?: string;
+  requestedSchema?: unknown;
+  url?: string;
+  toolCallId?: string;
+  createdAt: number;
+}
+
 interface PendingCommand {
   resolve: (r: BridgeCommandResult) => void;
   reject: (e: Error) => void;
@@ -35,6 +48,7 @@ export class BridgeHub {
   readonly registry = new BridgeRegistry();
   readonly transcripts = new TranscriptCache();
   readonly openPermissions = new Map<string, OpenPermission>();
+  readonly openElicitations = new Map<string, OpenElicitation>();
 
   #sockets = new Map<string, Socket>();
   #pending = new Map<string, PendingCommand>();
@@ -127,7 +141,20 @@ export class BridgeHub {
       return;
     }
     if (ev.type === "session/update") {
-      this.transcripts.apply(ev.bridgeId, ev.sessionId, ev.update);
+      this.transcripts.apply(
+        ev.bridgeId,
+        ev.sessionId,
+        ev.update,
+        ev.childSessionId !== undefined ||
+          ev.childTitle !== undefined ||
+          ev.childDepth !== undefined
+          ? {
+              ...(ev.childSessionId !== undefined ? { sessionId: ev.childSessionId } : {}),
+              ...(ev.childTitle !== undefined ? { title: ev.childTitle } : {}),
+              ...(ev.childDepth !== undefined ? { depth: ev.childDepth } : {}),
+            }
+          : undefined,
+      );
       this.#emit(ev);
       return;
     }
@@ -148,11 +175,35 @@ export class BridgeHub {
       this.#emit(ev);
       return;
     }
+    if (ev.type === "elicitation/requested") {
+      const el: OpenElicitation = {
+        requestId: ev.requestId,
+        bridgeId: ev.bridgeId,
+        sessionId: ev.sessionId,
+        ...(ev.mode !== undefined ? { mode: ev.mode } : {}),
+        ...(ev.message !== undefined ? { message: ev.message } : {}),
+        ...(ev.requestedSchema !== undefined ? { requestedSchema: ev.requestedSchema } : {}),
+        ...(ev.url !== undefined ? { url: ev.url } : {}),
+        ...(ev.toolCallId !== undefined ? { toolCallId: ev.toolCallId } : {}),
+        createdAt: Date.now(),
+      };
+      this.openElicitations.set(String(ev.requestId), el);
+      this.#emit(ev);
+      return;
+    }
+    if (ev.type === "elicitation/responded") {
+      this.openElicitations.delete(String(ev.requestId));
+      this.#emit(ev);
+      return;
+    }
     if (ev.type === "session/status") {
       this.registry.applyEvent(ev);
       if (ev.status === "idle") {
         for (const [key, perm] of this.openPermissions) {
           if (perm.sessionId === ev.sessionId) this.openPermissions.delete(key);
+        }
+        for (const [key, el] of this.openElicitations) {
+          if (el.sessionId === ev.sessionId) this.openElicitations.delete(key);
         }
       }
       this.#emit(ev);

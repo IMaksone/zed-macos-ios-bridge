@@ -3,34 +3,44 @@ import { resultOf } from "./json.js";
 import { isResponse } from "./rpc.js";
 
 /**
- * Permission race broker (plan §6.2).
+ * First-answer-wins broker for agent-initiated JSON-RPC requests (plan §6.2).
  *
- * `session/request_permission` is forwarded to Zed (native dialog) and pushed
- * to the phone. The JSON-RPC contract allows exactly one response to the
- * agent; whoever answers first wins, the second answer is dropped and logged.
+ * `session/request_permission` and `elicitation/create` share the same
+ * contract: exactly one response to the agent. The request is forwarded to Zed
+ * (native dialog) and pushed to the phone; whoever answers first wins, the
+ * second answer is dropped and logged.
+ *
+ * The two kinds differ only in the response envelope: permissions answer with
+ * `{update}`-wrapped results, elicitations with a raw `{action, content}`.
  */
 export type ClientResponseDecision = "forward" | "drop" | "unknown";
 
+export type BrokerKind = "permission" | "elicitation";
+
 export interface PermissionBrokerHooks {
-  /** Send a JSON-RPC response (result) to the agent for its permission request. */
+  /** Send a JSON-RPC response (result) to the agent for its request. */
   sendResponseToAgent(requestId: JsonRpcId, result: unknown): void;
   onResponded(
     requestId: JsonRpcId,
     sessionId: string,
     source: "zed" | "remote",
     update: unknown,
+    kind: BrokerKind,
   ): void;
   onLog(level: "info" | "warn" | "error", message: string, data?: unknown): void;
 }
 
 export class PermissionBroker {
-  #open = new Map<JsonRpcId, { sessionId: string; answeredBy: "zed" | "remote" | null }>();
+  #open = new Map<
+    JsonRpcId,
+    { sessionId: string; kind: BrokerKind; answeredBy: "zed" | "remote" | null }
+  >();
 
   constructor(private readonly hooks: PermissionBrokerHooks) {}
 
-  /** Agent asked for permission (message will be forwarded to Zed). */
-  agentRequest(requestId: JsonRpcId, sessionId: string): void {
-    this.#open.set(requestId, { sessionId, answeredBy: null });
+  /** Agent issued a request (the message itself is forwarded to Zed). */
+  agentRequest(requestId: JsonRpcId, sessionId: string, kind: BrokerKind = "permission"): void {
+    this.#open.set(requestId, { sessionId, kind, answeredBy: null });
   }
 
   /** A response arrived from Zed. Decide whether to forward it to the agent. */
@@ -40,12 +50,18 @@ export class PermissionBroker {
     if (!entry) return "unknown";
     if (entry.answeredBy === null) {
       entry.answeredBy = "zed";
-      this.hooks.onResponded(msg.id, entry.sessionId, "zed", extractUpdate(resultOf(msg)));
+      this.hooks.onResponded(
+        msg.id,
+        entry.sessionId,
+        "zed",
+        extractUpdate(resultOf(msg)),
+        entry.kind,
+      );
       return "forward";
     }
     this.hooks.onLog(
       "warn",
-      `dropped duplicate permission response (request ${String(msg.id)} already answered by ${entry.answeredBy})`,
+      `dropped duplicate ${entry.kind} response (request ${String(msg.id)} already answered by ${entry.answeredBy})`,
     );
     return "drop";
   }
@@ -56,17 +72,19 @@ export class PermissionBroker {
     update: unknown,
   ): { ok: true } | { ok: false; error: string } {
     const entry = this.#open.get(requestId);
-    if (!entry) return { ok: false, error: `unknown permission request ${String(requestId)}` };
+    if (!entry) return { ok: false, error: `unknown request ${String(requestId)}` };
     if (entry.answeredBy !== null) {
       return {
         ok: false,
-        error: `permission request ${String(requestId)} already answered by ${entry.answeredBy}`,
+        error: `${entry.kind} request ${String(requestId)} already answered by ${entry.answeredBy}`,
       };
     }
     entry.answeredBy = "remote";
-    // ACP: the client answers `session/request_permission` with result = { update }.
-    this.hooks.sendResponseToAgent(requestId, { update });
-    this.hooks.onResponded(requestId, entry.sessionId, "remote", update);
+    // ACP: permissions answer with result = { update }, elicitations with the
+    // raw { action, content } payload.
+    const result = entry.kind === "elicitation" ? update : { update };
+    this.hooks.sendResponseToAgent(requestId, result);
+    this.hooks.onResponded(requestId, entry.sessionId, "remote", update, entry.kind);
     return { ok: true };
   }
 

@@ -46,6 +46,21 @@ struct ProjectsView: View {
             }
           }
         }
+
+        if !store.elicitations.isEmpty {
+          Section("Вопросы агента") {
+            ForEach(store.elicitations) { elicitation in
+              NavigationLink {
+                ChatView(sessionId: elicitation.sessionId, title: elicitation.message)
+              } label: {
+                Label(elicitation.message ?? "Вопрос агента", systemImage: "questionmark.bubble")
+                  .font(.body)
+                  .lineLimit(2)
+                  .padding(.vertical, 2)
+              }
+            }
+          }
+        }
       }
       .navigationTitle("Zed Agent")
       .toolbar {

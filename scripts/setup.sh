@@ -83,8 +83,9 @@ case "$action" in
     launchctl print "gui/$(id -u)/$LABEL" 2>/dev/null | grep -E "state|pid" | head -3 || true
     echo "Log: $STATE_DIR/daemon.log"
     echo ""
-    echo "Для доступа с телефона: httpHost в $STATE_DIR/config.json → 0.0.0.0 (или tailnet-IP),"
-    echo "затем: launchctl kickstart -k gui/$(id -u)/$LABEL && ./scripts/setup.sh qr"
+    echo "Для доступа через интернет (Tailscale): httpHost в $STATE_DIR/config.json → tailnet-IP (tailscale ip -4),"
+    echo "tlsCert/tlsKey из 'tailscale cert <mac>.<tailnet>.ts.net', затем:"
+    echo "launchctl kickstart -k gui/$(id -u)/$LABEL && ./scripts/setup.sh qr --host=https://<mac>.<tailnet>.ts.net:8787"
     ;;
   daemon-uninstall)
     launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
@@ -94,6 +95,9 @@ case "$action" in
   qr)
     shift
     exec node scripts/pair-qr.mjs "$@"
+    ;;
+  rotate-token)
+    exec node scripts/rotate-token.mjs
     ;;
   revert)
     node scripts/zed-config.mjs revert
@@ -108,7 +112,7 @@ case "$action" in
     fi
     ;;
   *)
-    echo "usage: $0 [install|use-log|use-proxy|daemon|daemon-install|daemon-uninstall|qr|revert|status]" >&2
+    echo "usage: $0 [install|use-log|use-proxy|daemon|daemon-install|daemon-uninstall|qr|rotate-token|revert|status]" >&2
     exit 2
     ;;
 esac

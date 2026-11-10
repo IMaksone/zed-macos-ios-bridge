@@ -25,6 +25,12 @@ export interface SessionInfo {
   /** v2: child session ids seen in `session/update` `_meta["opencode/child-session"]`. */
   childSessions: string[];
   origin: "zed" | "remote";
+  /**
+   * Full `configOptions` (model/effort/mode/…) last seen for this session —
+   * harvested from `session/new|load|set_config_option` responses and
+   * `config_option_update` notifications (ACP v2).
+   */
+  configOptions?: unknown;
 }
 
 export interface BridgeHello {
@@ -68,6 +74,14 @@ export interface SessionAdded {
   session: SessionInfo;
 }
 
+/** Full session config (select options + current values) — ACP v2 configOptions. */
+export interface SessionConfigEvent {
+  type: "session/config";
+  bridgeId: string;
+  sessionId: string;
+  configOptions: unknown;
+}
+
 export interface SessionStatusEvent {
   type: "session/status";
   bridgeId: string;
@@ -82,7 +96,15 @@ export interface SessionUpdateEvent {
   bridgeId: string;
   sessionId: string;
   update: unknown;
+  /**
+   * Subagent (task tool) marker: the update was produced by a child session.
+   * Lives in `update._meta["opencode/child-session"]` (object
+   * `{id, parentID, depth, title}` in opencode ≥2.1; a bare string id in
+   * older builds). `params.sessionId` is still the PARENT session.
+   */
   childSessionId?: string;
+  childTitle?: string;
+  childDepth?: number;
 }
 
 export interface PermissionRequested {
@@ -101,6 +123,35 @@ export interface PermissionResponded {
   /** Who answered first (the race winner). */
   source: "zed" | "remote";
   update?: unknown;
+}
+
+/**
+ * OpenCode asks the user questions via `elicitation/create` (form/url) rather
+ * than `session/request_permission` (stage 0 finding). Same JSON-RPC contract:
+ * exactly one response — the permission race broker is reused.
+ */
+export interface ElicitationRequested {
+  type: "elicitation/requested";
+  bridgeId: string;
+  sessionId: string;
+  requestId: JsonRpcId;
+  /** "form" (requestedSchema) or "url". */
+  mode?: string;
+  message?: string;
+  /** JSON Schema of the form payload (mode "form"). */
+  requestedSchema?: unknown;
+  /** Target link (mode "url"). */
+  url?: string;
+  toolCallId?: string;
+}
+
+export interface ElicitationResponded {
+  type: "elicitation/responded";
+  bridgeId: string;
+  sessionId: string;
+  requestId: JsonRpcId;
+  /** Who answered first (the race winner). */
+  source: "zed" | "remote";
 }
 
 export interface WireMessageEvent {
@@ -124,10 +175,13 @@ export type BridgeEvent =
   | CapabilitiesAgent
   | CapabilitiesClient
   | SessionAdded
+  | SessionConfigEvent
   | SessionStatusEvent
   | SessionUpdateEvent
   | PermissionRequested
   | PermissionResponded
+  | ElicitationRequested
+  | ElicitationResponded
   | WireMessageEvent
   | BridgeLog;
 
@@ -143,9 +197,17 @@ export type DaemonCommand =
       prompt: Array<{ type: string; [k: string]: unknown }>;
     }
   | { type: "cmd/cancel"; id: string; sessionId: string }
-  | { type: "cmd/session/new"; id: string; cwd?: string; mcpServers?: unknown }
+  | {
+      type: "cmd/session/new";
+      id: string;
+      cwd?: string;
+      mcpServers?: unknown;
+      /** Initial config values (configId → value) chosen on the phone; win over Zed's latest. */
+      config?: Record<string, unknown>;
+    }
   | { type: "cmd/session/list"; id: string; cwd?: string }
   | { type: "cmd/permission/respond"; id: string; requestId: JsonRpcId; update: unknown }
+  | { type: "cmd/elicitation/respond"; id: string; requestId: JsonRpcId; result: unknown }
   | {
       type: "cmd/set_config_option";
       id: string;

@@ -82,3 +82,37 @@ test("clearSession forgets requests after the turn ends", () => {
   h.broker.clearSession("s1");
   assert.equal(h.broker.clientResponse(parseMessage(zedApprove)!), "unknown");
 });
+
+test("elicitation: raw result envelope (no {update} wrapper)", () => {
+  const h = harness();
+  h.broker.agentRequest("el-1", "s1", "elicitation");
+
+  const res = h.broker.remoteRespond("el-1", { action: "accept", content: { q0: "left" } });
+  assert.deepEqual(res, { ok: true });
+  // raw ACP elicitation result, unlike permissions' {update} wrapper
+  assert.deepEqual(h.responses, [
+    { requestId: "el-1", result: { action: "accept", content: { q0: "left" } } },
+  ]);
+  assert.deepEqual(h.responded, [{ requestId: "el-1", source: "remote" }]);
+
+  // Zed's late answer is dropped
+  assert.equal(
+    h.broker.clientResponse(
+      parseMessage('{"jsonrpc":"2.0","id":"el-1","result":{"action":"decline"}}')!,
+    ),
+    "drop",
+  );
+});
+
+test("elicitation: zed answers first → forwarded as-is", () => {
+  const h = harness();
+  h.broker.agentRequest("el-1", "s1", "elicitation");
+  assert.equal(
+    h.broker.clientResponse(
+      parseMessage('{"jsonrpc":"2.0","id":"el-1","result":{"action":"decline"}}')!,
+    ),
+    "forward",
+  );
+  assert.deepEqual(h.responded, [{ requestId: "el-1", source: "zed" }]);
+  assert.equal(h.responses.length, 0); // zed's line is forwarded by the pipe, not rewritten
+});

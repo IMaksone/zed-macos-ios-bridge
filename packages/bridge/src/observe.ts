@@ -22,7 +22,11 @@ export class Observer {
   #pendingNew = new Map<JsonRpcId, { cwd?: string; mcpServers?: unknown }>();
   #pendingLoad = new Map<JsonRpcId, string>();
   #pendingPrompt = new Map<JsonRpcId, string>();
+  /** Zed-initiated `session/set_config_option` requests: id → sessionId (response carries configOptions). */
+  #pendingSetConfig = new Map<JsonRpcId, string>();
   #openPerms = new Map<JsonRpcId, string>();
+  /** Open `elicitation/create` requests: id → sessionId (agent questions). */
+  #openElicitations = new Map<JsonRpcId, string>();
   /** Latest config values Zed applied (configId → value), e.g. model/effort/mode. */
   readonly #configValues = new Map<string, unknown>();
 
@@ -40,7 +44,7 @@ export class Observer {
     return Object.fromEntries(this.#configValues);
   }
 
-  /** Harvest `configOptions[].currentValue` from session/new|load responses. */
+  /** Harvest `configOptions[]`.currentValue from session/new|load responses. */
   #harvestConfigOptions(result: Record<string, unknown> | null): void {
     const options = result?.["configOptions"];
     if (!Array.isArray(options)) return;
@@ -51,6 +55,29 @@ export class Observer {
         this.#configValues.set(configId, rec["currentValue"]);
       }
     }
+  }
+
+  /**
+   * Store the full `configOptions` for a session and emit `session/config`
+   * (daemon keeps them for the phone's model/effort/mode pickers).
+   */
+  #noteSessionConfig(sessionId: string, options: unknown): void {
+    if (!Array.isArray(options)) return;
+    const session = this.#ensure(sessionId);
+    session.configOptions = options;
+    for (const opt of options) {
+      const rec = asRecord(opt);
+      const configId = str(rec?.["id"]);
+      if (configId && rec && "currentValue" in rec) {
+        this.#configValues.set(configId, rec["currentValue"]);
+      }
+    }
+    this.emit({
+      type: "session/config",
+      bridgeId: this.bridgeId,
+      sessionId,
+      configOptions: options,
+    });
   }
 
   /** Zed → agent message (already decided to be forwarded). */
@@ -98,6 +125,8 @@ export class Observer {
           if (configId && "value" in (params ?? {})) {
             this.#configValues.set(configId, params?.["value"]);
           }
+          const sessionId = str(params?.["sessionId"]);
+          if (sessionId) this.#pendingSetConfig.set(msg.id, sessionId);
           break;
         }
       }
@@ -109,6 +138,13 @@ export class Observer {
       if (sessionId !== undefined) {
         this.#openPerms.delete(msg.id);
         if (this.#noOpenPerms(sessionId)) this.#setStatus(sessionId, "busy");
+      }
+      // …or an elicitation (agent question) — same resume semantics.
+      const elicitationSession = this.#openElicitations.get(msg.id);
+      if (elicitationSession !== undefined) {
+        this.#openElicitations.delete(msg.id);
+        if (this.#noOpenElicitations(elicitationSession))
+          this.#setStatus(elicitationSession, "busy");
       }
     }
   }
@@ -142,6 +178,7 @@ export class Observer {
           });
         }
         this.#harvestConfigOptions(result);
+        if (sessionId) this.#noteSessionConfig(sessionId, result?.["configOptions"]);
         return;
       }
       const loadId = this.#pendingLoad.get(msg.id);
@@ -155,6 +192,14 @@ export class Observer {
         // Zed does not re-send set_config_option after load — the response's
         // configOptions.currentValue is the persistent session config
         this.#harvestConfigOptions(result);
+        this.#noteSessionConfig(sessionId, result?.["configOptions"]);
+        return;
+      }
+      const setConfigSession = this.#pendingSetConfig.get(msg.id);
+      if (setConfigSession !== undefined) {
+        this.#pendingSetConfig.delete(msg.id);
+        const result = asRecord(resultOf(msg));
+        this.#noteSessionConfig(setConfigSession, result?.["configOptions"]);
         return;
       }
       const promptSession = this.#pendingPrompt.get(msg.id);
@@ -188,6 +233,33 @@ export class Observer {
       }
       return;
     }
+    if (isRequest(msg) && msg.method === "elicitation/create") {
+      // OpenCode asks the user a question (form/url) instead of a plain
+      // permission — same waiting semantics, phone renders the form.
+      const params = asRecord(msg.params);
+      const sessionId = str(params?.["sessionId"]);
+      if (sessionId) {
+        this.#ensure(sessionId);
+        this.#openElicitations.set(msg.id, sessionId);
+        this.emit({
+          type: "elicitation/requested",
+          bridgeId: this.bridgeId,
+          sessionId,
+          requestId: msg.id,
+          mode: str(params?.["mode"]),
+          message: str(params?.["message"]),
+          ...(params?.["requestedSchema"] !== undefined
+            ? { requestedSchema: params?.["requestedSchema"] }
+            : {}),
+          ...(str(params?.["url"]) !== undefined ? { url: str(params?.["url"]) } : {}),
+          ...(str(params?.["toolCallId"]) !== undefined
+            ? { toolCallId: str(params?.["toolCallId"]) }
+            : {}),
+        });
+        this.#setStatus(sessionId, "waiting_permission");
+      }
+      return;
+    }
     if (isNotification(msg) && msg.method === "session/update") {
       const params = asRecord(msg.params);
       const sessionId = str(params?.["sessionId"]);
@@ -195,17 +267,24 @@ export class Observer {
       const session = this.#ensure(sessionId);
       const update = params?.["update"];
       const updateRec = asRecord(update);
+      // ACP v2: agent pushed new config (e.g. changed elsewhere) — feed the
+      // pickers instead of the transcript renderer.
+      if (str(updateRec?.["sessionUpdate"]) === "config_option_update") {
+        this.#noteSessionConfig(sessionId, updateRec?.["configOptions"]);
+        return;
+      }
       const title = str(updateRec?.["sessionTitle"]);
       if (title) session.title = title.slice(0, 200);
-      const meta = asRecord(params?.["_meta"]);
-      const child = str(meta?.["opencode/child-session"]);
-      if (child && !session.childSessions.includes(child)) session.childSessions.push(child);
+      const child = childSessionOf(updateRec?._meta, params?._meta);
+      if (child && !session.childSessions.includes(child.id)) session.childSessions.push(child.id);
       this.emit({
         type: "session/update",
         bridgeId: this.bridgeId,
         sessionId,
         update,
-        childSessionId: child,
+        ...(child ? { childSessionId: child.id } : {}),
+        ...(child?.title !== undefined ? { childTitle: child.title } : {}),
+        ...(child?.depth !== undefined ? { childDepth: child.depth } : {}),
       });
     }
   }
@@ -228,7 +307,13 @@ export class Observer {
         mcpServers,
         origin: "remote",
       });
+      this.#noteSessionConfig(sessionId, rec?.["configOptions"]);
     }
+  }
+
+  /** Injected `session/set_config_option` completed: response carries the full configOptions. */
+  noteRemoteConfig(sessionId: string, result: unknown): void {
+    this.#noteSessionConfig(sessionId, asRecord(result)?.["configOptions"]);
   }
 
   /** `session/prompt` injected by us completed (response suppressed from Zed). */
@@ -244,8 +329,17 @@ export class Observer {
     if (this.#noOpenPerms(sessionId)) this.#setStatus(sessionId, "busy");
   }
 
+  /** Phone won the elicitation race → agent resumes. */
+  markElicitationAnswered(requestId: JsonRpcId): void {
+    const sessionId = this.#openElicitations.get(requestId);
+    if (sessionId === undefined) return;
+    this.#openElicitations.delete(requestId);
+    if (this.#noOpenElicitations(sessionId)) this.#setStatus(sessionId, "busy");
+  }
+
   #endTurn(sessionId: string, msg: JsonRpcResponse): void {
     this.clearSessionPermissions(sessionId);
+    this.clearSessionElicitations(sessionId);
     const err = errorOf(msg);
     const failed = err !== undefined;
     const message = failed ? String(err.message) : undefined;
@@ -259,8 +353,21 @@ export class Observer {
     }
   }
 
+  clearSessionElicitations(sessionId: string): void {
+    for (const [id, sid] of this.#openElicitations) {
+      if (sid === sessionId) this.#openElicitations.delete(id);
+    }
+  }
+
   #noOpenPerms(sessionId: string): boolean {
     for (const sid of this.#openPerms.values()) {
+      if (sid === sessionId) return false;
+    }
+    return true;
+  }
+
+  #noOpenElicitations(sessionId: string): boolean {
+    for (const sid of this.#openElicitations.values()) {
       if (sid === sessionId) return false;
     }
     return true;
@@ -320,4 +427,40 @@ function synthTimeout(): JsonRpcResponse {
     id: 0,
     error: { code: -1, message: "acp-proxy: injected prompt timed out" },
   };
+}
+
+interface ChildSessionMeta {
+  id: string;
+  title?: string;
+  depth?: number;
+}
+
+/**
+ * Extract the subagent marker from `session/update`.
+ *
+ * opencode ≥2.1 puts `_meta` INSIDE the update with an object value (verified
+ * against live proxy logs):
+ *
+ *   update._meta["opencode/child-session"] = {id, parentID, depth, title}
+ *
+ * Older builds used a bare string id in `params._meta` — both shapes are
+ * accepted. `params.sessionId` is the parent either way.
+ */
+function childSessionOf(updateMeta: unknown, paramsMeta: unknown): ChildSessionMeta | undefined {
+  for (const source of [updateMeta, paramsMeta]) {
+    const rec = asRecord(source);
+    const raw = rec?.["opencode/child-session"];
+    if (typeof raw === "string" && raw.length > 0) return { id: raw };
+    const obj = asRecord(raw);
+    const id = str(obj?.["id"]);
+    if (id) {
+      const depth = obj?.["depth"];
+      return {
+        id,
+        ...(str(obj?.["title"]) !== undefined ? { title: str(obj?.["title"]) } : {}),
+        ...(typeof depth === "number" && Number.isFinite(depth) ? { depth } : {}),
+      };
+    }
+  }
+  return undefined;
 }

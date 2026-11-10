@@ -79,17 +79,22 @@ nohup node packages/daemon/dist/src/main.js >> ~/.zed-opencode-remote/daemon.log
 
 Daemon (по умолчанию `127.0.0.1:8787`, токен в `~/.zed-opencode-remote/config.json`):
 
-| Метод                                                   | Назначение                                                                         |
-| ------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `GET /health`                                           | liveness (без auth)                                                                |
-| `GET /projects`                                         | проекты (bridge-инстансы) с их live-тредами                                        |
-| `GET /projects/:id/threads`                             | live + история (`session/list`)                                                    |
-| `POST /projects/:id/threads`                            | создать тред с телефона                                                            |
-| `GET /threads/:id/messages`                             | кэшированный транскрипт (дедуп по messageId/toolCallId)                            |
-| `POST /threads/:id/message`                             | отправить сообщение (`{"text":"..."}`, `wait:true` — ждать конца хода; busy → 409) |
-| `POST /threads/:id/cancel`                              | стоп хода                                                                          |
-| `GET /permissions` / `POST /permissions/:reqId/respond` | гонка разрешений (`{"optionId":"once"}`)                                           |
-| `WS /stream?token=…`                                    | живые события (первое — `daemon/hello` со снапшотом)                               |
+| Метод                                                     | Назначение                                                                             |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `GET /health`                                             | liveness (без auth)                                                                    |
+| `GET /projects`                                           | проекты (bridge-инстансы) с их live-тредами                                            |
+| `GET /projects/:id/threads`                               | live + история (`session/list`)                                                        |
+| `POST /projects/:id/threads`                              | создать тред с телефона (`{"config":{"model":"…","effort":"…","mode":"…"}}`)           |
+| `GET /threads/:id/messages`                               | кэшированный транскрипт (дедуп по messageId/toolCallId)                                |
+| `GET /projects/:id/config`                                | конфиг проекта: options живой сессии + дефолты/избранное Zed (лист создания треда)     |
+| `GET /threads/:id/config`                                 | configOptions сессии (model/effort/mode) + избранное из настроек Zed                   |
+| `POST /threads/:id/config`                                | сменить опцию (`{"configId":"model","value":"…"}`), ответ несёт свежие options         |
+| `POST /threads/:id/message`                               | сообщение: `{"text":"…"}` или `{"prompt":[{type:"text"\|"image"\|"resource_link"}]}`   |
+| `POST /threads/:id/cancel`                                | стоп хода                                                                              |
+| `POST /files?name=…`                                      | загрузить файл на мак (binary body, ≤25МБ) → `file://` для `resource_link`             |
+| `GET /permissions` / `POST /permissions/:reqId/respond`   | гонка разрешений (`{"optionId":"once"}`)                                               |
+| `GET /elicitations` / `POST /elicitations/:reqId/respond` | вопросы агента (`elicitation/create`): `{"action":"accept","content":{…}}` / `decline` |
+| `WS /stream?token=…`                                      | живые события (первое — `daemon/hello` со снапшотом)                                   |
 
 ```bash
 TOKEN=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.env.HOME+"/.zed-opencode-remote/config.json","utf8")).token)')
@@ -97,6 +102,32 @@ curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8787/projects
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"text":"привет из телефона"}' http://127.0.0.1:8787/threads/<sessId>/message
 ```
+
+### Селекторы модель / размышления / агент
+
+`session/new|load|set_config_option` несут `configOptions` (id `model` / `effort` /
+`mode`) — мост собирает их целиком и шлёт демону (`session/config`), телефон
+рендерит селекторы в тулбаре чата. Список моделей фильтруется по ⭐-избранному
+из `~/.config/zed/settings.json`
+(`agent_servers.OpenCode.favorite_config_option_values.model`; пока избранного
+нет — показывается весь список). Тред, созданный с телефона, стартует с
+указанным конфигом (значения телефона > последняя конфигурация Zed > дефолт
+агента).
+
+### Вложения
+
+- **Фото** — инлайн ACP `ImageContent` (base64, телефон даунскейлит до ~2048px
+  JPEG): `{"prompt":[{"type":"text","text":"…"},{"type":"image","data":"…","mimeType":"image/jpeg"}]}`.
+- **Файлы** — сначала `POST /files` (демон кладёт в `~/.zed-opencode-remote/uploads/`,
+  чистка старше 7 дней), затем `{"type":"resource_link","uri":"file://…","name":"…"}` —
+  агент читает файл сам (`promptCapabilities.embeddedContext`).
+
+### Видимость тредов с телефона в Zed
+
+Стоковый Zed показывает в списке чатов только свою локальную БД. Тред,
+созданный с телефона, появляется в Zed через панель агента → **Import Threads**
+(Zed сам вызывает `session/list` и импортирует; проверено по исходникам
+zed v1.26.2). В приложении такие треды помечены 📱.
 
 Пуши (ntfy, self-hosted): `ZOR_NTFY_URL=https://ntfy.example.com` (+ `ZOR_NTFY_TOPIC`) —
 приходят «Требуется разрешение» и «Ход завершён».
@@ -126,8 +157,8 @@ cd ios && xcodegen generate && open ZedAgent.xcodeproj   # Cmd+R
 ```
 
 Симулятор ходит на `http://127.0.0.1:8787` напрямую; физический iPhone — через
-Tailscale: `tailscale cert` + поля `tlsCert`/`tlsKey` в `~/.zed-opencode-remote/config.json`
-(или `tailscale serve`), `httpHost` → `0.0.0.0`, и QR-пейринг `./scripts/setup.sh qr`
+Tailscale по `https://<mac>.<tailnet>.ts.net:8787` (см. раздел
+«Удалённый доступ через интернет») и QR-пейринг `./scripts/setup.sh qr --host=…`
 (камера телефона откроет приложение с готовыми настройками через схему `zedagent://`).
 
 ## Этап 4: упаковка (bundles, launchd, QR, TLS)
@@ -151,8 +182,41 @@ Tailscale: `tailscale cert` + поля `tlsCert`/`tlsKey` в `~/.zed-opencode-re
   `config.json` поля `tlsCert`/`tlsKey` (или env `ZOR_TLS_CERT`/`ZOR_TLS_KEY`);
   телефон подключается по `https://<mac>.<tailnet>.ts.net:8787`. Альтернатива
   без правок демона — `tailscale serve --bg https / http://127.0.0.1:8787`.
-- Доступ с телефона: `httpHost` в `config.json` → `0.0.0.0` или tailnet-IP,
-  затем `launchctl kickstart -k gui/$(id -u)/com.imaksone.zed-opencode-remote`.
+- **Bruteforce-защита**: 10 неудачных авторизаций с одного IP за 60 c → HTTP 429
+  на 5 минут (env `ZOR_AUTH_FAIL_LIMIT`, `ZOR_AUTH_BLOCK_SEC`). Покрывает и
+  HTTP-роуты, и WS-апгрейд.
+- **Ротация токена**: `./scripts/setup.sh rotate-token` — новый токен в
+  `config.json` + напоминание перезапустить демон и перепаять iPhone.
+
+## Удалённый доступ через интернет (Tailscale)
+
+Модель безопасности: **порт демона не публикуется** — он достижим только
+устройствами из приватного tailnet (WireGuard), поверх — TLS и bearer-токен.
+Подключаться строго по DNS-имени `ts.net`, не по IP (сертификат выписан на имя).
+
+1. **Tailscale**: на Mac — CLI-вариант (`brew install tailscale && sudo brew
+   services start tailscale && tailscale up`), на iPhone — приложение из App
+   Store, тот же аккаунт. В админке включить **MagicDNS** и отключить key
+   expiry для обоих устройств. Вариант из Mac App Store не подходит — нет CLI
+   для `tailscale cert`.
+2. **Сертификат**: `tailscale cert <mac>.<tailnet>.ts.net` → файлы `.crt`/`.key`
+   положить в `~/.zed-opencode-remote/certs/` (`chmod 600 *.key`). Продление
+   (~90 дней): `ZOR_TS_HOSTNAME=<mac>.<tailnet>.ts.net ./scripts/renew-cert.sh`
+   (можно повесить на launchd/cron с недельным интервалом).
+3. **Привязка демона к tailnet-IP**: `httpHost` в `config.json` → `tailscale
+   ip -4` (адрес 100.x.y.z, **не** `0.0.0.0` — так демон недостижим из LAN и
+   интернета вообще), затем `launchctl kickstart -k
+   gui/$(id -u)/com.imaksone.zed-opencode-remote`.
+4. **ACL** (если в tailnet есть другие устройства/пользователи): grant
+   `tag:phone → tag:mac tcp/8787` в админке; для однопользовательского tailnet
+   достаточно шага 3.
+5. **QR-пейринг**: `./scripts/setup.sh qr --host=https://<mac>.<tailnet>.ts.net:8787`.
+6. **Проверка**: Safari на iPhone (с включённым Tailscale) —
+   `https://<mac>.<tailnet>.ts.net:8787/health` без предупреждений о сертификате.
+
+ntfy поверх интернета: при использовании публичного `ntfy.sh` задайте случайный
+`ZOR_NTFY_TOPIC` — топик по умолчанию угадываем, и пуши сможет читать любой
+подписавшийся.
 
 ## Известные ограничения (план §8)
 

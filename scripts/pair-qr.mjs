@@ -28,7 +28,10 @@ function lanIp() {
 }
 
 const hostArgIdx = process.argv.indexOf("--host");
-const hostArg = hostArgIdx !== -1 ? process.argv[hostArgIdx + 1] : undefined;
+const hostArg =
+  hostArgIdx !== -1
+    ? process.argv[hostArgIdx + 1]
+    : process.argv.find((a) => a.startsWith("--host="))?.slice("--host=".length);
 
 const scheme = cfg.tlsCert && cfg.tlsKey ? "https" : "http";
 const bindHost = cfg.httpHost === "0.0.0.0" || cfg.httpHost === "::" ? lanIp() : cfg.httpHost;

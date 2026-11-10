@@ -14,6 +14,7 @@ import { createInterface } from "node:readline";
 import { buildServer } from "./api.js";
 import { BridgeHub } from "./bridges.js";
 import { loadConfig, type DaemonConfig } from "./config.js";
+import { OpenCodeHistory } from "./history.js";
 import { attachNotifications, Notifier } from "./notify.js";
 
 function parseArgs(argv: string[]): Partial<DaemonConfig> {
@@ -36,7 +37,9 @@ async function main(): Promise<void> {
   const notifier = new Notifier(cfg.ntfyUrl, cfg.ntfyTopic);
   attachNotifications(hub, notifier);
 
-  const app = buildServer(hub, cfg);
+  const historyClient = new OpenCodeHistory();
+
+  const app = buildServer(hub, cfg, historyClient);
   await app.listen({ host: cfg.httpHost, port: cfg.httpPort });
   const address = app.server.address();
   const scheme = cfg.tlsCert && cfg.tlsKey ? "https" : "http";
@@ -55,6 +58,15 @@ async function main(): Promise<void> {
   console.log(
     `[daemon] ntfy:           ${notifier.enabled ? `${cfg.ntfyUrl}/${cfg.ntfyTopic}` : "disabled"}`,
   );
+  void historyClient
+    .available()
+    .then((ok) =>
+      console.log(
+        ok
+          ? "[daemon] opencode history: enabled (titles + message history via background service)"
+          : "[daemon] opencode history: unavailable (opencode background service not running?)",
+      ),
+    );
   console.log(
     `[daemon] try:            curl -H "Authorization: Bearer <token>" ${httpUrl}/projects`,
   );

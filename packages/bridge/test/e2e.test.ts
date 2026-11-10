@@ -171,6 +171,22 @@ test(
       );
       assert.equal((added as { session: { origin: string } }).session.origin, "zed");
 
+      // full configOptions flow to the daemon (model/effort/mode pickers):
+      // first from session/new (defaults), then refreshed by set_config_option
+      const zedConfig = await daemonEvents.wait(
+        (e) =>
+          e.type === "session/config" &&
+          (e as { sessionId: string }).sessionId === "sess-1" &&
+          ((e as { configOptions: Array<Record<string, unknown>> }).configOptions.find(
+            (o) => o["id"] === "model",
+          )?.["currentValue"] ?? "") === "test-model",
+        8000,
+        "session/config with the applied model",
+      );
+      const zedOptions = (zedConfig as { configOptions: Array<Record<string, unknown>> })
+        .configOptions;
+      assert.equal(zedOptions.find((o) => o["id"] === "effort")!["currentValue"], "high");
+
       // ---- 2. injected prompt from the daemon ----
       sendCmd({
         type: "cmd/prompt",
@@ -258,8 +274,64 @@ test(
         "agent must not receive a duplicate permission response",
       );
 
-      // ---- 4. injected session/new (thread created from the phone) ----
-      sendCmd({ type: "cmd/session/new", id: "c3", cwd: tmp });
+      // ---- 3b. elicitation: the agent asks a question, the phone answers ----
+      send({
+        jsonrpc: "2.0",
+        id: 4,
+        method: "session/prompt",
+        params: { sessionId: "sess-1", prompt: [{ type: "text", text: "run ELICIT thing" }] },
+      });
+      const elicitReq = await clientMsgs.wait(
+        (m) => m.method === "elicitation/create",
+        8000,
+        "elicitation/create",
+      );
+      assert.equal(elicitReq.id, "elicit-1");
+
+      // the daemon gets the question for the phone UI
+      const elicitEvent = await daemonEvents.wait(
+        (e) => e.type === "elicitation/requested",
+        8000,
+        "elicitation/requested",
+      );
+      const elicitSchema = (elicitEvent as { requestedSchema?: unknown }).requestedSchema as {
+        properties?: Record<string, unknown>;
+      };
+      assert.ok(elicitSchema?.properties?.["q0"], "requestedSchema must reach the phone");
+
+      // phone answers first (raw ACP elicitation result, no {update} wrapper)
+      sendCmd({
+        type: "cmd/elicitation/respond",
+        id: "c5",
+        requestId: "elicit-1",
+        result: { action: "accept", content: { q0: "left" } },
+      });
+      const elicitResult = await daemonEvents.wait(
+        (e) => e.type === "cmd/result" && (e as { id: string }).id === "c5",
+        8000,
+        "cmd/result c5",
+      );
+      assert.equal((elicitResult as { ok: boolean }).ok, true);
+      await daemonEvents.wait(
+        (e) => e.type === "elicitation/responded" && (e as { source: string }).source === "remote",
+        8000,
+        "elicitation/responded remote",
+      );
+      // the agent got the answer and finished the turn for Zed
+      await new Promise((r) => setTimeout(r, 200));
+      assert.equal(
+        readFileSync(join(markDir, "elicit-answer"), "utf8"),
+        '{"action":"accept","content":{"q0":"left"}}',
+      );
+      await clientMsgs.wait((m) => m.id === 4, 8000, "prompt response after elicitation");
+
+      // ---- 4. injected session/new (thread created from the phone, with phone config) ----
+      sendCmd({
+        type: "cmd/session/new",
+        id: "c3",
+        cwd: tmp,
+        config: { model: "phone-model", effort: "low" },
+      });
       const result3 = await daemonEvents.wait(
         (e) => e.type === "cmd/result" && (e as { id: string }).id === "c3",
         8000,
@@ -267,9 +339,11 @@ test(
       );
       assert.equal((result3 as { ok: boolean }).ok, true);
       const remoteSessionId = (result3 as { result: { sessionId: string } }).result.sessionId;
-      // the bridge replicated Zed's config options onto the remote thread
+      // the bridge replicated config onto the remote thread — phone values win
+      // over Zed's latest ("test-model")
       await new Promise((r) => setTimeout(r, 300));
-      assert.equal(readFileSync(join(markDir, "config-model"), "utf8"), '"test-model"');
+      assert.equal(readFileSync(join(markDir, "config-model"), "utf8"), '"phone-model"');
+      assert.equal(readFileSync(join(markDir, "config-effort"), "utf8"), '"low"');
       assert.ok(remoteSessionId.startsWith("sess-"));
       const addedRemote = await daemonEvents.wait(
         (e) =>
@@ -279,6 +353,22 @@ test(
         "remote session/added",
       );
       assert.equal((addedRemote as { session: { origin: string } }).session.origin, "remote");
+      // ...with the applied config flowing back for the phone pickers
+      // (initial defaults from session/new, then refreshed per set_config_option)
+      const remoteConfig = await daemonEvents.wait(
+        (e) => {
+          if (e.type !== "session/config" || e.sessionId !== remoteSessionId) return false;
+          const options = (e as { configOptions: Array<Record<string, unknown>> }).configOptions;
+          const model = options.find((o) => o["id"] === "model")?.["currentValue"];
+          const effort = options.find((o) => o["id"] === "effort")?.["currentValue"];
+          return model === "phone-model" && effort === "low";
+        },
+        8000,
+        "remote session/config with phone values",
+      );
+      const remoteOptions = (remoteConfig as { configOptions: Array<Record<string, unknown>> })
+        .configOptions;
+      assert.equal(remoteOptions.find((o) => o["id"] === "mode")!["currentValue"], "build");
       // ...and Zed never saw the injected session/new response
       assert.ok(!clientLines.some((l) => l.includes(remoteSessionId) && !l.includes('"method"')));
 

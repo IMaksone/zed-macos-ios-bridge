@@ -23,31 +23,60 @@ private struct MessageView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
       if item.role == "thought" {
-        Label {
-          Text(item.text ?? "")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-        } icon: {
-          Image(systemName: "brain")
-            .font(.caption2)
+        VStack(alignment: .leading, spacing: 4) {
+          if let tag = item.subagent {
+            SubagentBadge(tag: tag, compact: true)
+          }
+          Label {
+            Text(item.text ?? "")
+              .font(.caption)
+              .foregroundStyle(.secondary)
+          } icon: {
+            Image(systemName: "brain")
+              .font(.caption2)
+          }
+          .padding(8)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
         }
-        .padding(8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
       } else {
         let mine = item.role == "user"
         HStack {
           if mine { Spacer(minLength: 40) }
-          Text(item.text ?? "")
-            .font(mine ? .body : .callout)
-            .padding(10)
-            .background(
-              mine ? Color.accentColor.opacity(0.18) : Color(.secondarySystemBackground),
-              in: RoundedRectangle(cornerRadius: 12)
-            )
-            .foregroundStyle(mine ? .primary : .primary)
+          VStack(alignment: .leading, spacing: 6) {
+            if let tag = item.subagent {
+              SubagentBadge(tag: tag, compact: false)
+            }
+            if let images = item.images, !images.isEmpty {
+              messageImages(images)
+            }
+            if let text = item.text, !text.isEmpty {
+              Text(text)
+                .font(mine ? .body : .callout)
+                .textSelection(.enabled)
+            }
+          }
+          .padding(10)
+          .background(
+            mine ? Color.accentColor.opacity(0.18) : Color(.secondarySystemBackground),
+            in: RoundedRectangle(cornerRadius: 12)
+          )
+          .foregroundStyle(.primary)
           if !mine { Spacer(minLength: 40) }
         }
+      }
+    }
+  }
+
+  @ViewBuilder
+  private func messageImages(_ images: [TranscriptItem.TranscriptImage]) -> some View {
+    ForEach(Array(images.enumerated()), id: \.offset) { _, image in
+      if let data = Data(base64Encoded: image.data), let ui = UIImage(data: data) {
+        Image(uiImage: ui)
+          .resizable()
+          .scaledToFit()
+          .frame(maxWidth: 240, maxHeight: 240)
+          .clipShape(RoundedRectangle(cornerRadius: 10))
       }
     }
   }
@@ -58,6 +87,9 @@ private struct ToolCallView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
+      if let tag = item.subagent {
+        SubagentBadge(tag: tag, compact: true)
+      }
       HStack(spacing: 6) {
         Image(systemName: icon)
           .foregroundStyle(color)
@@ -145,6 +177,44 @@ private struct RawItemView: View {
     case "plan": return "План обновлён"
     case "compaction", "session_compact": return "Компакция контекста"
     default: return item.sessionUpdate ?? "событие"
+    }
+  }
+}
+
+/// "🤖 git-manager · Коммит T2…" header for items produced by a subagent
+/// (task tool child session).
+private struct SubagentBadge: View {
+  let tag: SubagentTag
+  let compact: Bool
+
+  var body: some View {
+    HStack(spacing: 4) {
+      Image(systemName: "person.2.fill")
+        .font(.caption2)
+      Text(label)
+        .font(compact ? .caption2 : .caption)
+        .lineLimit(1)
+        .truncationMode(.tail)
+    }
+    .foregroundStyle(.teal)
+    .padding(.horizontal, 6)
+    .padding(.vertical, 2)
+    .background(Color.teal.opacity(0.12), in: Capsule())
+    .accessibilityLabel("Субагент: \(label)")
+  }
+
+  /// "title" when the task title is known, else agent name; agent is appended
+  /// when both exist ("Коммит T2 · git-manager").
+  private var label: String {
+    switch (tag.title, tag.agent) {
+    case (let title?, let agent?) where !title.isEmpty && !agent.isEmpty:
+      return "\(title) · \(agent)"
+    case (let title?, _) where !title.isEmpty:
+      return title
+    case (_, let agent?) where !agent.isEmpty:
+      return agent
+    default:
+      return "субагент"
     }
   }
 }

@@ -54,7 +54,17 @@ export class AcpProxy {
     );
     this.broker = new PermissionBroker({
       sendResponseToAgent: (requestId, result) => this.injector.respondToAgent(requestId, result),
-      onResponded: (requestId, sessionId, source, update) => {
+      onResponded: (requestId, sessionId, source, update, kind) => {
+        if (kind === "elicitation") {
+          this.#dispatch({
+            type: "elicitation/responded",
+            bridgeId: this.bridgeId,
+            sessionId,
+            requestId,
+            source,
+          });
+          return;
+        }
         this.#dispatch({
           type: "permission/responded",
           bridgeId: this.bridgeId,
@@ -120,9 +130,14 @@ export class AcpProxy {
     const msg = parseMessage(line.text);
     if (!msg) return line;
     if (this.injector.routeAgentResponse(msg)) return null; // response to an injected id: never reach Zed
-    if (isRequest(msg) && msg.method === "session/request_permission") {
+    if (isRequest(msg)) {
       const sessionId = str(asRecord(msg.params)?.["sessionId"]);
-      if (sessionId) this.broker.agentRequest(msg.id, sessionId);
+      if (msg.method === "session/request_permission" && sessionId) {
+        this.broker.agentRequest(msg.id, sessionId, "permission");
+      }
+      if (msg.method === "elicitation/create" && sessionId) {
+        this.broker.agentRequest(msg.id, sessionId, "elicitation");
+      }
     }
     this.observer.onAgentMessage(msg);
     return line;
@@ -196,19 +211,25 @@ export class AcpProxy {
             timeoutMs: SHORT_TIMEOUT_MS,
             meta: { method: "session/new", kind: "new-session" },
           });
-          // Replicate Zed's config options (model/effort/mode) on the remote
-          // thread — otherwise OpenCode falls back to its global default model,
-          // which may have no provider (seen live in the stage-2 acceptance).
-          const sessionId = str(asRecord(resultOf(r))?.["sessionId"]);
-          const configs = this.observer.latestConfigValues();
-          if (sessionId) {
+          const newResult = asRecord(resultOf(r));
+          const sessionId = str(newResult?.["sessionId"]);
+          // capture Zed's latest config BEFORE registering the session — the
+          // session/new response carries the agent's defaults and must not
+          // clobber them (phone values win, Zed's latest fill the rest).
+          const configs = { ...this.observer.latestConfigValues(), ...(cmd.config ?? {}) };
+          // register the remote session first (session/added + initial config
+          // from the session/new response), then apply config options below —
+          // each set_config_option response refreshes the config state.
+          this.observer.addRemoteSession(newResult, cmd.cwd ?? process.cwd(), mcpServers);
+          if (sessionId && Object.keys(configs).length > 0) {
             for (const [configId, value] of Object.entries(configs)) {
               try {
-                await this.injector.request(
+                const set = await this.injector.request(
                   "session/set_config_option",
                   { sessionId, configId, value },
                   { timeoutMs: SHORT_TIMEOUT_MS },
                 );
+                this.observer.noteRemoteConfig(sessionId, resultOf(set));
               } catch (err) {
                 this.#dispatch({
                   type: "bridge/log",
@@ -219,8 +240,7 @@ export class AcpProxy {
               }
             }
           }
-          this.observer.addRemoteSession(resultOf(r), cmd.cwd ?? process.cwd(), mcpServers);
-          this.#result(cmd.id, true, resultOf(r));
+          this.#result(cmd.id, true, newResult);
           return;
         }
         case "cmd/set_config_option": {
@@ -229,6 +249,9 @@ export class AcpProxy {
             { sessionId: cmd.sessionId, configId: cmd.configId, value: cmd.value },
             { timeoutMs: SHORT_TIMEOUT_MS },
           );
+          // v2 agents return the full configOptions in the response — keep the
+          // daemon cache fresh for the phone pickers.
+          this.observer.noteRemoteConfig(cmd.sessionId, resultOf(r));
           this.#result(cmd.id, true, resultOf(r));
           return;
         }
@@ -245,6 +268,12 @@ export class AcpProxy {
         case "cmd/permission/respond": {
           const res = this.broker.remoteRespond(cmd.requestId, cmd.update);
           if (res.ok) this.observer.markPermissionAnswered(cmd.requestId);
+          this.#result(cmd.id, res.ok, res.ok ? { answered: true } : res.error);
+          return;
+        }
+        case "cmd/elicitation/respond": {
+          const res = this.broker.remoteRespond(cmd.requestId, cmd.result);
+          if (res.ok) this.observer.markElicitationAnswered(cmd.requestId);
           this.#result(cmd.id, res.ok, res.ok ? { answered: true } : res.error);
           return;
         }

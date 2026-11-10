@@ -12,17 +12,64 @@ import { createInterface } from "node:readline";
 
 const MARK_DIR = process.env["MOCK_MARK_DIR"];
 const PROMPT_NEEDS_PERMISSION = "PERM";
+const PROMPT_NEEDS_ELICITATION = "ELICIT";
 
 let sessionCounter = 0;
-const sessions = new Map<string, { title?: string }>();
+const sessions = new Map<string, { title?: string; config: Record<string, unknown> }>();
 let permCounter = 0;
+let elicitCounter = 0;
 const answeredPerms = new Set<string>();
+const answeredElicitations = new Set<string>();
+
+/** opencode-style configOptions (model/effort/mode) with per-session values. */
+function configOptions(sessionId: string): Array<Record<string, unknown>> {
+  const session = sessions.get(sessionId);
+  const values = session?.config ?? {};
+  const model = (values["model"] as string) ?? "default/model";
+  const effort = (values["effort"] as string) ?? "high";
+  const mode = (values["mode"] as string) ?? "build";
+  return [
+    {
+      id: "model",
+      name: "Model",
+      type: "select",
+      currentValue: model,
+      options: [
+        { value: "default/model", name: "Default" },
+        { value: "zai/glm", name: "GLM" },
+      ],
+    },
+    {
+      id: "effort",
+      name: "Effort",
+      type: "select",
+      currentValue: effort,
+      options: [
+        { value: "low", name: "Low" },
+        { value: "high", name: "High" },
+      ],
+    },
+    {
+      id: "mode",
+      name: "Session Mode",
+      type: "select",
+      currentValue: mode,
+      options: [
+        { value: "build", name: "Build" },
+        { value: "plan", name: "Plan" },
+      ],
+    },
+  ];
+}
 
 interface PromptState {
   id: number | string;
   sessionId: string;
   needsPerm: boolean;
+  needsElicitation?: boolean;
   permId?: string;
+  elicitId?: string;
+  elicitAnswer?: unknown;
 }
 let promptPending: PromptState | null = null;
 
@@ -93,14 +140,18 @@ rl.on("line", (line) => {
       case "session/new": {
         sessionCounter += 1;
         const sessionId = `sess-${sessionCounter}`;
-        sessions.set(sessionId, {});
-        respond(id, { sessionId, cwd: params?.["cwd"] ?? process.cwd() });
+        sessions.set(sessionId, { config: {} });
+        respond(id, {
+          sessionId,
+          cwd: params?.["cwd"] ?? process.cwd(),
+          configOptions: configOptions(sessionId),
+        });
         return;
       }
       case "session/load": {
         const sessionId = String(params?.["sessionId"] ?? "sess-unknown");
-        if (!sessions.has(sessionId)) sessions.set(sessionId, {});
-        respond(id, { sessionId });
+        if (!sessions.has(sessionId)) sessions.set(sessionId, { config: {} });
+        respond(id, { sessionId, configOptions: configOptions(sessionId) });
         return;
       }
       case "session/list": {
@@ -114,6 +165,7 @@ rl.on("line", (line) => {
       }
       case "session/set_config_option": {
         const configId = String(params?.["configId"] ?? "");
+        const sessionId = String(params?.["sessionId"] ?? "");
         if (MARK_DIR && configId) {
           mkdirSync(MARK_DIR, { recursive: true });
           writeFileSync(
@@ -121,7 +173,9 @@ rl.on("line", (line) => {
             JSON.stringify(params?.["value"] ?? null),
           );
         }
-        respond(id, { applied: true });
+        const session = sessions.get(sessionId);
+        if (session && configId) session.config[configId] = params?.["value"];
+        respond(id, { applied: true, configOptions: configOptions(sessionId) });
         return;
       }
       case "session/prompt": {
@@ -131,7 +185,12 @@ rl.on("line", (line) => {
           return;
         }
         const text = promptText(params);
-        promptPending = { id, sessionId, needsPerm: text.includes(PROMPT_NEEDS_PERMISSION) };
+        promptPending = {
+          id,
+          sessionId,
+          needsPerm: text.includes(PROMPT_NEEDS_PERMISSION),
+          needsElicitation: text.includes(PROMPT_NEEDS_ELICITATION),
+        };
         send({
           jsonrpc: "2.0",
           method: "session/update",
@@ -154,6 +213,34 @@ rl.on("line", (line) => {
               ],
             },
           });
+        } else if (promptPending.needsElicitation) {
+          elicitCounter += 1;
+          const elicitId = `elicit-${elicitCounter}`;
+          promptPending.elicitId = elicitId;
+          promptPending.elicitAnswer = null;
+          send({
+            jsonrpc: "2.0",
+            id: elicitId,
+            method: "elicitation/create",
+            params: {
+              sessionId,
+              mode: "form",
+              message: "Questions",
+              requestedSchema: {
+                type: "object",
+                properties: {
+                  q0: {
+                    type: "string",
+                    title: "Куда направляемся?",
+                    oneOf: [
+                      { const: "left", title: "Налево" },
+                      { const: "right", title: "Направо" },
+                    ],
+                  },
+                },
+              },
+            },
+          });
         } else {
           finishTurn();
         }
@@ -165,11 +252,25 @@ rl.on("line", (line) => {
     }
   }
 
-  // response to one of our requests (permission answer)
+  // response to one of our requests (permission / elicitation answer)
   if (id !== undefined) {
     const permId = String(id);
     if (answeredPerms.has(permId)) {
       markDuplicate(permId);
+      return;
+    }
+    if (answeredElicitations.has(permId)) {
+      markDuplicate(permId);
+      return;
+    }
+    if (promptPending?.elicitId === permId) {
+      answeredElicitations.add(permId);
+      promptPending.elicitAnswer = (msg as { result?: unknown }).result;
+      if (MARK_DIR) {
+        mkdirSync(MARK_DIR, { recursive: true });
+        writeFileSync(`${MARK_DIR}/elicit-answer`, JSON.stringify(promptPending.elicitAnswer));
+      }
+      finishTurn();
       return;
     }
     answeredPerms.add(permId);

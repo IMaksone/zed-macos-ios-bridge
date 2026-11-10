@@ -16,6 +16,22 @@ struct DaemonEvent {
   var update: [String: Any]? {
     raw["update"] as? [String: Any]
   }
+
+  /// Subagent marker of session/update (child session that produced it).
+  var childTag: SubagentTag? {
+    let id = raw["childSessionId"] as? String
+    guard id != nil
+      || raw["childTitle"] != nil
+      || raw["childDepth"] != nil
+      || raw["childAgent"] != nil
+    else { return nil }
+    let depth = raw["childDepth"] as? Int
+    return SubagentTag(
+      sessionId: id,
+      title: raw["childTitle"] as? String,
+      agent: raw["childAgent"] as? String,
+      depth: depth)
+  }
 }
 
 /// WS /stream client with auto-reconnect (2s → 30s backoff) and ping keepalive.

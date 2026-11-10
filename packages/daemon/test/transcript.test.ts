@@ -117,3 +117,41 @@ test("transcript: snapshots of unknown sessions are undefined", () => {
   assert.equal(cache.snapshot("nope"), undefined);
   assert.deepEqual(cache.summaries(), []);
 });
+
+test("transcript: subagent child meta tags new items (messages and tool calls)", () => {
+  const cache = new TranscriptCache();
+  const child = { sessionId: "ses_child", title: "Коммит T2", agent: "git-manager", depth: 1 };
+  cache.apply(
+    "b1",
+    "s1",
+    update("agent_message_chunk", { messageId: "c1", content: { type: "text", text: "готово" } }),
+    child,
+  );
+  cache.apply(
+    "b1",
+    "s1",
+    update("tool_call", { toolCallId: "ct1", name: "shell", status: "pending" }),
+    child,
+  );
+  // a later chunk of the SAME child message must not re-tag or duplicate
+  cache.apply(
+    "b1",
+    "s1",
+    update("agent_message_chunk", { messageId: "c1", content: { type: "text", text: "!" } }),
+    child,
+  );
+  // parent items stay untagged
+  cache.apply(
+    "b1",
+    "s1",
+    update("agent_message_chunk", { messageId: "p1", content: { type: "text", text: "root" } }),
+  );
+
+  const snap = cache.snapshot("s1")!;
+  assert.equal(snap.items.length, 3);
+  const [msg, tool, parent] = snap.items as unknown as Array<Record<string, unknown>>;
+  assert.equal(msg!["text"], "готово!");
+  assert.deepEqual(msg!["subagent"], child);
+  assert.deepEqual(tool!["subagent"], child);
+  assert.equal(parent!["subagent"], undefined);
+});

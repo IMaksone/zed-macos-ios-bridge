@@ -37,6 +37,7 @@ final class Store: ObservableObject {
   @Published var connected = false
   @Published var projects: [Project] = []
   @Published var permissions: [PermissionRequest] = []
+  @Published var elicitations: [ElicitationRequest] = []
   @Published var lastError: String?
 
   var api: ApiClient { ApiClient(baseURL: normalizedURL, token: settings.token) }
@@ -93,10 +94,33 @@ final class Store: ObservableObject {
         let data = (try? JSONSerialization.data(withJSONObject: permissions)) ?? Data()
         self.permissions = (try? JSONDecoder().decode([PermissionRequest].self, from: data)) ?? []
       }
+      if let elicitations = (event.raw["elicitations"] as? [[String: Any]]) {
+        let data = (try? JSONSerialization.data(withJSONObject: elicitations)) ?? Data()
+        self.elicitations = (try? JSONDecoder().decode([ElicitationRequest].self, from: data)) ?? []
+      }
+    case "elicitation/requested":
+      if let data = try? JSONSerialization.data(withJSONObject: event.raw),
+        let elicitation = try? JSONDecoder().decode(ElicitationRequest.self, from: data)
+      {
+        elicitations.removeAll { $0.id == elicitation.id }
+        elicitations.append(elicitation)
+      }
+    case "elicitation/responded":
+      if let requestId = event.raw["requestId"] {
+        let key = (requestId as? String) ?? String(describing: requestId)
+        elicitations.removeAll { $0.id == key }
+      }
     case "session/added":
-      guard let session = event.session else { return }
+      guard var session = event.session else { return }
       let bridgeId = event.bridgeId ?? ""
       if let pidx = projects.firstIndex(where: { $0.id == bridgeId }) {
+        // Merge like the daemon registry does: the added event rarely carries
+        // a title (ACP never sends one), so keep the title we already have.
+        if session.title == nil,
+          let existing = projects[pidx].sessions?.first(where: { $0.sessionId == session.sessionId })
+        {
+          session.title = existing.title
+        }
         let rest = (projects[pidx].sessions ?? []).filter { $0.sessionId != session.sessionId }
         projects[pidx].sessions = rest + [session]
       }
@@ -160,6 +184,7 @@ final class Store: ObservableObject {
   func refreshAll() async {
     await refreshProjects()
     await refreshPermissions()
+    await refreshElicitations()
   }
 
   func refreshProjects() async {
@@ -176,6 +201,24 @@ final class Store: ObservableObject {
       permissions = try await api.permissions()
     } catch {
       // tolerate: WS still pushes fresh ones
+    }
+  }
+
+  func refreshElicitations() async {
+    do {
+      elicitations = try await api.elicitations()
+    } catch {
+      // tolerate: WS still pushes fresh ones
+    }
+  }
+
+  func respondElicitation(_ elicitation: ElicitationRequest, action: String, content: [String: Any]? = nil) async {
+    do {
+      try await api.respondElicitation(requestId: elicitation.id, action: action, content: content)
+      elicitations.removeAll { $0.id == elicitation.id }
+    } catch {
+      lastError = error.localizedDescription
+      await refreshElicitations()
     }
   }
 

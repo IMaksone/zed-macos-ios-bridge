@@ -58,9 +58,35 @@ export class BridgeRegistry {
       case "capabilities/client":
         record.clientCapabilities = ev.clientCapabilities;
         return;
-      case "session/added":
-        record.sessions.set(ev.session.sessionId, ev.session);
+      case "session/added": {
+        // Merge with any earlier stub (e.g. created by session/config before
+        // the added event): the added event carries the authoritative fields,
+        // the stub may know config/title/cwd the event lacks.
+        const existing = record.sessions.get(ev.session.sessionId);
+        const merged: SessionInfo = { ...ev.session };
+        if (existing) {
+          for (const key of ["configOptions", "title", "cwd", "mcpServers"] as const) {
+            if (merged[key] === undefined && existing[key] !== undefined) {
+              merged[key] = existing[key] as never;
+            }
+          }
+        }
+        record.sessions.set(ev.session.sessionId, merged);
         return;
+      }
+      case "session/config": {
+        const session = record.sessions.get(ev.sessionId);
+        if (session) session.configOptions = ev.configOptions;
+        else
+          record.sessions.set(ev.sessionId, {
+            sessionId: ev.sessionId,
+            status: "idle",
+            childSessions: [],
+            origin: "zed",
+            configOptions: ev.configOptions,
+          });
+        return;
+      }
       case "session/status": {
         const session = record.sessions.get(ev.sessionId);
         if (session) session.status = ev.status;

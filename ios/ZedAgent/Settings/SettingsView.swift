@@ -25,7 +25,7 @@ struct SettingsView: View {
         Text("Подключение")
       } footer: {
         Text(
-          "Адрес и токен демона на маке: ~/.zed-opencode-remote/config.json. Для доступа извне запустите демон с ZOR_HTTP_HOST=0.0.0.0 и используйте Tailscale-адрес."
+          "Адрес и токен демона на маке: ~/.zed-opencode-remote/config.json. Для доступа через интернет включите Tailscale на обоих устройствах и используйте https://<mac>.<tailnet>.ts.net:8787 (сервер — tailnet-IP из 'tailscale ip -4')."
         )
         .font(.caption)
       }

@@ -49,8 +49,13 @@ struct ApiClient {
     try await get("/projects/\(projectId)/threads")
   }
 
-  func createThread(projectId: String) async throws -> CreateThreadResponse.Thread {
-    let response: CreateThreadResponse = try await post("/projects/\(projectId)/threads", body: [:])
+  func createThread(
+    projectId: String,
+    config: [String: String]? = nil
+  ) async throws -> CreateThreadResponse.Thread {
+    var body: [String: Any] = [:]
+    if let config { body["config"] = config }
+    let response: CreateThreadResponse = try await post("/projects/\(projectId)/threads", body: body)
     return response.thread
   }
 
@@ -58,8 +63,48 @@ struct ApiClient {
     try await get("/threads/\(sessionId)/messages")
   }
 
+  func sessionConfig(sessionId: String) async throws -> SessionConfigResponse {
+    try await get("/threads/\(sessionId)/config")
+  }
+
+  /// Project-level config for the "new thread" sheet (live session options + Zed defaults).
+  func projectConfig(projectId: String) async throws -> ProjectConfigResponse {
+    try await get("/projects/\(projectId)/config")
+  }
+
+  /// Set one config option (model/effort/mode); response carries fresh configOptions.
+  func setConfig(sessionId: String, configId: String, value: String) async throws -> [ConfigOption] {
+    struct SetConfigResponse: Codable {
+      let applied: Bool?
+      let result: ConfigOptionsPayload?
+      struct ConfigOptionsPayload: Codable { let configOptions: [ConfigOption]? }
+    }
+    let response: SetConfigResponse = try await post(
+      "/threads/\(sessionId)/config", body: ["configId": configId, "value": value])
+    return response.result?.configOptions ?? []
+  }
+
   func send(sessionId: String, text: String) async throws {
     let _: SendAck = try await post("/threads/\(sessionId)/message", body: ["text": text])
+  }
+
+  /// Mixed-content prompt: text blocks, inline images (base64) and resource links.
+  func send(sessionId: String, prompt: [[String: Any]]) async throws {
+    let _: SendAck = try await post("/threads/\(sessionId)/message", body: ["prompt": prompt])
+  }
+
+  /// Upload a file to the Mac; returns the path to reference via resource_link.
+  func uploadFile(name: String, data: Data) async throws -> FileRef {
+    var comps = URLComponents(
+      url: baseURL.appendingPathComponent("/files"), resolvingAgainstBaseURL: false)!
+    comps.queryItems = [URLQueryItem(name: "name", value: name)]
+    var request = URLRequest(url: comps.url!)
+    request.httpMethod = "POST"
+    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+    request.httpBody = data
+    let response: UploadResponse = try await run(request)
+    return response.file
   }
 
   func cancel(sessionId: String) async throws {
@@ -69,6 +114,18 @@ struct ApiClient {
   func permissions() async throws -> [PermissionRequest] {
     let response: PermissionsResponse = try await get("/permissions")
     return response.permissions
+  }
+
+  func elicitations() async throws -> [ElicitationRequest] {
+    let response: ElicitationsResponse = try await get("/elicitations")
+    return response.elicitations
+  }
+
+  /// Answer an agent question: `accept` (with form content) or `decline`.
+  func respondElicitation(requestId: String, action: String, content: [String: Any]? = nil) async throws {
+    var body: [String: Any] = ["action": action]
+    if let content { body["content"] = content }
+    let _: Ack = try await post("/elicitations/\(requestId)/respond", body: body)
   }
 
   func respond(requestId: String, optionId: String) async throws {

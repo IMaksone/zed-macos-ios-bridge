@@ -53,6 +53,9 @@ test("observer tracks initialize handshake and session lifecycle", () => {
   );
   assert.equal(h.observer.sessions.get("s1")?.title, "My thread");
   assert.deepEqual(h.observer.sessions.get("s1")?.childSessions, ["child-9"]);
+  let childUpdate = h.events.find((e) => e.type === "session/update");
+  assert.ok(childUpdate && childUpdate.type === "session/update");
+  assert.equal(childUpdate.childSessionId, "child-9");
 
   // permission request → waiting_permission
   h.agent(
@@ -159,6 +162,103 @@ test("observer harvests currentValue from session/load response (Zed does not re
     '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s8","configOptions":[{"id":"model","type":"select","currentValue":"zai/glm"},{"id":"effort","type":"select","currentValue":"max"}]}}',
   );
   assert.deepEqual(h.observer.latestConfigValues(), { model: "zai/glm", effort: "max" });
+});
+
+test("observer emits session/config with full options from session/new", () => {
+  const h = harness();
+  h.client('{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/w"}}');
+  h.agent(
+    '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s9","configOptions":[{"id":"model","type":"select","currentValue":"m1","options":[{"value":"m1","name":"M1"},{"value":"m2","name":"M2"}]}]}}',
+  );
+  const config = h.events.find((e) => e.type === "session/config");
+  assert.ok(config && config.type === "session/config");
+  assert.equal(config.sessionId, "s9");
+  assert.ok(Array.isArray(config.configOptions));
+  const first = (config.configOptions as Array<Record<string, unknown>>)[0]!;
+  assert.equal(first["id"], "model");
+  assert.deepEqual(first["options"], [
+    { value: "m1", name: "M1" },
+    { value: "m2", name: "M2" },
+  ]);
+  // snapshot carries it too (bridge reconnect)
+  assert.ok(Array.isArray(h.observer.sessions.get("s9")?.configOptions));
+});
+
+test("observer: set_config_option response refreshes session config", () => {
+  const h = harness();
+  h.client('{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/w"}}');
+  h.agent('{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s9"}}');
+  h.client(
+    '{"jsonrpc":"2.0","id":3,"method":"session/set_config_option","params":{"sessionId":"s9","configId":"model","value":"m2"}}',
+  );
+  h.agent(
+    '{"jsonrpc":"2.0","id":3,"result":{"configOptions":[{"id":"model","currentValue":"m2"}]}}',
+  );
+  const config = h.events.find((e) => e.type === "session/config");
+  assert.ok(config && config.type === "session/config");
+  assert.equal(config.sessionId, "s9");
+  assert.equal((config.configOptions as Array<Record<string, unknown>>)[0]!["currentValue"], "m2");
+  assert.equal(h.observer.latestConfigValues()["model"], "m2");
+});
+
+test("observer: config_option_update notification → session/config (no transcript update)", () => {
+  const h = harness();
+  h.agent(
+    '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s9","update":{"sessionUpdate":"config_option_update","configOptions":[{"id":"effort","currentValue":"low"}]}}}',
+  );
+  const config = h.events.filter((e) => e.type === "session/config");
+  const update = h.events.filter((e) => e.type === "session/update");
+  assert.equal(config.length, 1);
+  assert.equal(update.length, 0);
+  assert.equal(h.observer.latestConfigValues()["effort"], "low");
+});
+
+test("observer: elicitation lifecycle (requested → waiting, answered → busy)", () => {
+  const h = harness();
+  h.client('{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/w"}}');
+  h.agent('{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s1"}}');
+
+  h.client(
+    '{"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"s1","prompt":[]}}',
+  );
+  h.agent(
+    '{"jsonrpc":"2.0","id":"el-1","method":"elicitation/create","params":{"sessionId":"s1","mode":"form","message":"Questions","requestedSchema":{"type":"object","properties":{"q0":{"type":"string"}}}}}',
+  );
+  const requested = h.events.find((e) => e.type === "elicitation/requested");
+  assert.ok(requested && requested.type === "elicitation/requested");
+  assert.equal(requested.sessionId, "s1");
+  assert.equal(requested.mode, "form");
+  assert.ok(requested.requestedSchema);
+  assert.equal(h.statuses().at(-1), "s1:waiting_permission");
+
+  // Zed answers → agent resumes
+  h.client('{"jsonrpc":"2.0","id":"el-1","result":{"action":"accept","content":{"q0":"x"}}}');
+  assert.equal(h.statuses().at(-1), "s1:busy");
+
+  // phone-wins path
+  h.agent(
+    '{"jsonrpc":"2.0","id":"el-2","method":"elicitation/create","params":{"sessionId":"s1","mode":"url","url":"https://x"}}',
+  );
+  assert.equal(h.statuses().at(-1), "s1:waiting_permission");
+  h.observer.markElicitationAnswered("el-2");
+  assert.equal(h.statuses().at(-1), "s1:busy");
+});
+
+test("observer: child-session meta in update._meta (real opencode ≥2.1 shape)", () => {
+  const h = harness();
+  // Verified against live proxy logs: _meta lives INSIDE the update and its
+  // value is an object {id, parentID, depth, title}; params.sessionId is the
+  // PARENT session.
+  h.agent(
+    '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_parent","update":{"sessionUpdate":"agent_thought_chunk","messageId":"msg_x:reasoning:0","content":{"type":"text","text":"думаю"},"_meta":{"opencode/child-session":{"id":"ses_child","parentID":"ses_parent","depth":1,"title":"Коммит T2: документация"}}}}}',
+  );
+  const ev = h.events.find((e) => e.type === "session/update");
+  assert.ok(ev && ev.type === "session/update");
+  assert.equal(ev.sessionId, "ses_parent");
+  assert.equal(ev.childSessionId, "ses_child");
+  assert.equal(ev.childTitle, "Коммит T2: документация");
+  assert.equal(ev.childDepth, 1);
+  assert.deepEqual(h.observer.sessions.get("ses_parent")?.childSessions, ["ses_child"]);
 });
 
 test("observer relays wire messages only for known ACP methods", () => {

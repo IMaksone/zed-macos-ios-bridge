@@ -14,6 +14,10 @@ export interface DaemonConfig {
   tlsKey?: string;
   ntfyUrl?: string;
   ntfyTopic: string;
+  /** Auth-failure lockout: failures per 60s window before blocking (default 10). */
+  authFailLimit?: number;
+  /** Auth-failure lockout: block duration in seconds (default 300). */
+  authBlockSec?: number;
 }
 
 function str(v: unknown): string | undefined {
@@ -27,7 +31,8 @@ function num(v: unknown): number | undefined {
 /**
  * Config: `~/.zed-opencode-remote/config.json` (auto-created with a fresh
  * token) + env overrides (ZOR_SOCK, ZOR_HTTP_HOST, ZOR_HTTP_PORT, ZOR_TOKEN,
- * ZOR_NTFY_URL, ZOR_NTFY_TOPIC, ZOR_NO_AUTH=1 disables auth for dev).
+ * ZOR_NTFY_URL, ZOR_NTFY_TOPIC, ZOR_AUTH_FAIL_LIMIT, ZOR_AUTH_BLOCK_SEC,
+ * ZOR_NO_AUTH=1 disables auth for dev).
  */
 export function loadConfig(overrides: Partial<DaemonConfig> = {}): DaemonConfig {
   const dir = stateDir();
@@ -78,5 +83,7 @@ export function loadConfig(overrides: Partial<DaemonConfig> = {}): DaemonConfig 
       str(env["ZOR_NTFY_TOPIC"]) ??
       str(stored["ntfyTopic"]) ??
       "zed-opencode-remote",
+    authFailLimit: num(env["ZOR_AUTH_FAIL_LIMIT"]) ?? 10,
+    authBlockSec: num(env["ZOR_AUTH_BLOCK_SEC"]) ?? 300,
   };
 }

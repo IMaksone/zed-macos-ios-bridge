@@ -9,12 +9,24 @@
  */
 export type TranscriptRole = "user" | "agent" | "thought";
 
+/** Subagent marker for items produced by a child (task tool) session. */
+export interface SubagentTag {
+  sessionId?: string;
+  title?: string;
+  agent?: string;
+  depth?: number;
+}
+
 export interface TranscriptMessage {
   kind: "message";
   key: string;
   role: TranscriptRole;
   messageId: string;
   text: string;
+  /** Inline images attached to the message (ACP `ImageContent` chunks). */
+  images?: Array<{ data: string; mimeType: string }>;
+  /** Present when the chunk came from a child (subagent) session. */
+  subagent?: SubagentTag;
 }
 
 export interface TranscriptToolCall {
@@ -29,6 +41,8 @@ export interface TranscriptToolCall {
   rawInput?: unknown;
   rawOutput?: unknown;
   content?: unknown;
+  /** Present when the call came from a child (subagent) session. */
+  subagent?: SubagentTag;
 }
 
 export interface TranscriptRaw {
@@ -77,6 +91,16 @@ function textOf(content: unknown): string {
   return typeof text === "string" ? text : "";
 }
 
+/** ACP `ImageContent` chunk → inline image descriptor (null for other content). */
+function imageOf(content: unknown): { data: string; mimeType: string } | undefined {
+  const rec = asRecord(content);
+  if (rec?.["type"] !== "image") return undefined;
+  const data = rec["data"];
+  const mimeType = rec["mimeType"];
+  if (typeof data !== "string" || typeof mimeType !== "string") return undefined;
+  return { data, mimeType };
+}
+
 export class TranscriptCache {
   #sessions = new Map<string, TranscriptSession>();
 
@@ -110,13 +134,27 @@ export class TranscriptCache {
     };
   }
 
-  apply(bridgeId: string, sessionId: string, update: unknown): void {
+  apply(
+    bridgeId: string,
+    sessionId: string,
+    update: unknown,
+    child?: { sessionId?: string; title?: string; agent?: string; depth?: number },
+  ): void {
     const u = asRecord(update);
     if (!u) return;
     const session = this.#ensure(sessionId);
     session.bridgeId = bridgeId;
     session.updatedAt = Date.now();
     const kind = str(u["sessionUpdate"]);
+    const subagent =
+      child !== undefined
+        ? {
+            ...(child.sessionId !== undefined ? { sessionId: child.sessionId } : {}),
+            ...(child.title !== undefined ? { title: child.title } : {}),
+            ...(child.agent !== undefined ? { agent: child.agent } : {}),
+            ...(child.depth !== undefined ? { depth: child.depth } : {}),
+          }
+        : undefined;
 
     const title = str(u["sessionTitle"]);
     if (title) session.title = title;
@@ -140,11 +178,14 @@ export class TranscriptCache {
                   : "thought",
             messageId,
             text: "",
+            ...(subagent ? { subagent } : {}),
           };
           session.items.set(key, item);
           session.order.push(key);
         }
         item.text += textOf(u["content"]);
+        const image = imageOf(u["content"]);
+        if (image) (item.images ??= []).push(image);
         return;
       }
       case "tool_call":
@@ -153,7 +194,12 @@ export class TranscriptCache {
         const key = `t:${toolCallId}`;
         let item = session.items.get(key) as TranscriptToolCall | undefined;
         if (!item) {
-          item = { kind: "tool_call", key, toolCallId };
+          item = {
+            kind: "tool_call",
+            key,
+            toolCallId,
+            ...(subagent ? { subagent } : {}),
+          };
           session.items.set(key, item);
           session.order.push(key);
         }
@@ -173,6 +219,10 @@ export class TranscriptCache {
       }
       case "usage_update":
         session.usage = update;
+        return;
+      case "config_option_update":
+        // config is tracked per-session in the registry (session/config), not
+        // in the transcript
         return;
       case "available_commands_update":
         session.commands = u["availableCommands"];

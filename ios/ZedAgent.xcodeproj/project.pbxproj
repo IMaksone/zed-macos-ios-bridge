@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		15C7594A67F28F969D29EFD3 /* ZedAgentApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0ECC6218136C3423A88409 /* ZedAgentApp.swift */; };
+		24C31C009693D90C95E938D7 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3E64FEB3B4CFE3B734179E7D /* Assets.xcassets */; };
 		5CE34376A79E2D72D515920D /* ApiClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93826F91169B865FDB01C98F /* ApiClient.swift */; };
 		7CBD6A483BF5BAF13D6254AD /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BC7D787F9A95360837053FF /* Store.swift */; };
 		93D46A25E13205C8D440C28B /* TranscriptItemView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2BA01682D33E9DF9C1070A2 /* TranscriptItemView.swift */; };
@@ -21,6 +22,7 @@
 
 /* Begin PBXFileReference section */
 		0BC7D787F9A95360837053FF /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
+		3E64FEB3B4CFE3B734179E7D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		4ACA5B4140540E8F3C769E8C /* StreamClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamClient.swift; sourceTree = "<group>"; };
 		4B92A1C0C8D2518BF03EE6B7 /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
 		681D24D1631FEAC1683A250B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -28,7 +30,7 @@
 		AE0ECC6218136C3423A88409 /* ZedAgentApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZedAgentApp.swift; sourceTree = "<group>"; };
 		BE7976FE713555426F1CB201 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		BF03164468D4CD87EEC7D658 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
-		D07E875FA2E6FA45F5B8A831 /* ZedAgent.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = ZedAgent.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D07E875FA2E6FA45F5B8A831 /* ZedAgent.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ZedAgent.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E2BA01682D33E9DF9C1070A2 /* TranscriptItemView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptItemView.swift; sourceTree = "<group>"; };
 		F12FD4E46A80557297C5DB17 /* ThreadListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThreadListView.swift; sourceTree = "<group>"; };
 		FDA6EABAA76B8745562B7795 /* ProjectsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectsView.swift; sourceTree = "<group>"; };
@@ -47,6 +49,7 @@
 		2044A0C34A69AC09F347277A /* ZedAgent */ = {
 			isa = PBXGroup;
 			children = (
+				3E64FEB3B4CFE3B734179E7D /* Assets.xcassets */,
 				681D24D1631FEAC1683A250B /* Info.plist */,
 				AE0ECC6218136C3423A88409 /* ZedAgentApp.swift */,
 				8423141B331FCE7129AD1D1D /* Chat */,
@@ -109,6 +112,7 @@
 			buildConfigurationList = 833191219076F3673F1072F7 /* Build configuration list for PBXNativeTarget "ZedAgent" */;
 			buildPhases = (
 				F86A1524BEF2B583D2C905E9 /* Sources */,
+				6BEB655DC2DD3DD4A59C5B08 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -129,8 +133,6 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
-				TargetAttributes = {
-				};
 			};
 			buildConfigurationList = 3EA76FC04AB9849476F915C3 /* Build configuration list for PBXProject "ZedAgent" */;
 			developmentRegion = en;
@@ -150,6 +152,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		6BEB655DC2DD3DD4A59C5B08 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				24C31C009693D90C95E938D7 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		F86A1524BEF2B583D2C905E9 /* Sources */ = {
@@ -177,6 +190,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DEVELOPMENT_TEAM = 85LYUXLBQG;
 				INFOPLIST_FILE = ZedAgent/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -257,6 +271,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DEVELOPMENT_TEAM = 85LYUXLBQG;
 				INFOPLIST_FILE = ZedAgent/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

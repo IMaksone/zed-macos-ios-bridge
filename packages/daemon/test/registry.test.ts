@@ -55,6 +55,42 @@ test("reconnect with the same bridgeId keeps sessions and refreshes the snapshot
   assert.equal(registry.get("b1")?.sessions.get("s1")?.status, "idle");
 });
 
+test("registry: session/config sets config options, survives re-added sessions", () => {
+  const registry = new BridgeRegistry();
+  registry.hello(makeHello("b1", "/work/a"));
+
+  // config event before session/added (e.g. set_config_option right after remote session/new)
+  registry.applyEvent({
+    type: "session/config",
+    bridgeId: "b1",
+    sessionId: "s1",
+    configOptions: [{ id: "model", currentValue: "m1" }],
+  });
+  assert.deepEqual(registry.get("b1")?.sessions.get("s1")?.configOptions, [
+    { id: "model", currentValue: "m1" },
+  ]);
+
+  // added without config keeps the earlier value; later config overwrites
+  registry.applyEvent({
+    type: "session/added",
+    bridgeId: "b1",
+    session: { sessionId: "s1", status: "idle", childSessions: [], origin: "remote" },
+  });
+  assert.ok(Array.isArray(registry.get("b1")?.sessions.get("s1")?.configOptions));
+
+  registry.applyEvent({
+    type: "session/config",
+    bridgeId: "b1",
+    sessionId: "s1",
+    configOptions: [{ id: "model", currentValue: "m2" }],
+  });
+  const options = registry.get("b1")?.sessions.get("s1")?.configOptions as Array<
+    Record<string, unknown>
+  >;
+  assert.equal(options[0]!["currentValue"], "m2");
+  assert.equal(registry.get("b1")?.sessions.get("s1")?.origin, "remote");
+});
+
 test("bridge/exit removes the bridge", () => {
   const registry = new BridgeRegistry();
   registry.hello(makeHello("b1", "/work/a"));
