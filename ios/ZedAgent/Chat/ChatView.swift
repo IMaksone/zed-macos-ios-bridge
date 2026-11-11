@@ -739,34 +739,95 @@ struct ElicitationBanner: View {
 
 // MARK: - permission banner
 
+/// `session/request_permission` (ACP v1): tool call details + typed options.
+/// Allow options render as prominent buttons (wrapped), reject — red bordered.
 struct PermissionBanner: View {
   let permission: PermissionRequest
   @EnvironmentObject var store: Store
+  @State private var showInput = false
+
+  private var toolCall: PermissionRequest.ToolCall? { permission.toolCall }
+
+  private var allowOptions: [PermissionRequest.Option] {
+    (permission.options ?? []).filter { !$0.isReject }
+  }
+
+  private var rejectOption: PermissionRequest.Option? {
+    (permission.options ?? []).first { $0.isReject }
+  }
 
   var body: some View {
-    VStack(spacing: 8) {
-      HStack(spacing: 8) {
+    VStack(alignment: .leading, spacing: 10) {
+      HStack(alignment: .top, spacing: 8) {
         Image(systemName: "hand.raised.fill")
-        Text("Агент ждёт разрешения")
-          .font(.subheadline.weight(.semibold))
-        Spacer()
-      }
-      VStack(spacing: 8) {
-        ForEach(permission.options ?? []) { option in
-          Button(option.name ?? option.id) {
-            Task { await store.respond(permission, optionId: option.id) }
+          .foregroundStyle(.orange)
+        VStack(alignment: .leading, spacing: 2) {
+          Text("Агент ждёт разрешения")
+            .font(.subheadline.weight(.semibold))
+          if let title = toolCall?.displayName, !title.isEmpty {
+            Text(title)
+              .font(.subheadline)
+              .fixedSize(horizontal: false, vertical: true)
           }
-          .buttonStyle(.borderedProminent)
-          .tint(tint(for: option.id))
-          .controlSize(.small)
-          .frame(maxWidth: .infinity)
+          if let tool = toolCall?.name, !tool.isEmpty, tool != toolCall?.title {
+            Text(tool)
+              .font(.caption.monospaced())
+              .foregroundStyle(.secondary)
+          }
         }
-        Button("Отклонить") {
+        Spacer(minLength: 0)
+      }
+
+      if showInput, let preview = inputPreview {
+        Text(preview)
+          .font(.caption2.monospaced())
+          .foregroundStyle(.secondary)
+          .textSelection(.enabled)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .fixedSize(horizontal: false, vertical: true)
+          .lineLimit(16)
+          .padding(8)
+          .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+      }
+
+      if inputPreview != nil {
+        Button(showInput ? "Скрыть параметры" : "Показать параметры") {
+          showInput.toggle()
+        }
+        .font(.caption)
+        .buttonStyle(.borderless)
+      }
+
+      if !(permission.options ?? []).isEmpty {
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 8) {
+            ForEach(allowOptions) { option in
+              allowButton(option)
+            }
+          }
+          VStack(alignment: .leading, spacing: 8) {
+            ForEach(allowOptions) { option in
+              allowButton(option)
+                .frame(maxWidth: .infinity)
+            }
+          }
+        }
+        Button(rejectOption.map(label(for:)) ?? "Отклонить") {
           Task {
-            await store.respond(permission, optionId: "reject")
+            await store.respond(permission, optionId: rejectOption?.optionId ?? "reject")
           }
         }
         .buttonStyle(.bordered)
+        .tint(.red)
+        .controlSize(.small)
+        .frame(maxWidth: .infinity)
+      } else {
+        // Legacy/no options — a plain reject is the only safe answer.
+        Button("Отклонить") {
+          Task { await store.respond(permission, optionId: "reject") }
+        }
+        .buttonStyle(.bordered)
+        .tint(.red)
         .controlSize(.small)
         .frame(maxWidth: .infinity)
       }
@@ -775,8 +836,50 @@ struct PermissionBanner: View {
     .background(Color.orange.opacity(0.12))
   }
 
-  private func tint(for id: String) -> Color {
-    id == "reject" ? .red : .accentColor
+  private func allowButton(_ option: PermissionRequest.Option) -> some View {
+    Button(label(for: option)) {
+      Task { await store.respond(permission, optionId: option.optionId) }
+    }
+    .buttonStyle(.borderedProminent)
+    .controlSize(.small)
+  }
+
+  /// Prefer the ACP kind semantics; fall back to the agent-provided name.
+  private func label(for option: PermissionRequest.Option) -> String {
+    switch option.kind {
+    case .allowOnce: return "Разрешить один раз"
+    case .allowAlways: return "Разрешить всегда"
+    case .rejectOnce: return "Отклонить"
+    case nil: return option.name ?? option.optionId
+    }
+  }
+
+  /// Pretty tool input for the expandable preview (v1: object, pre-v1: JSON string).
+  private var inputPreview: String? {
+    guard let raw = toolCall?.rawInput else { return nil }
+    if let string = raw.value as? String {
+      let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !trimmed.isEmpty else { return nil }
+      return prettyJSON(trimmed.data(using: .utf8)) ?? trimmed
+    }
+    let object = raw.value as AnyObject
+    if object.isEqual(NSNull.self) { return nil }
+    if let data = try? JSONSerialization.data(withJSONObject: raw.value, options: [.prettyPrinted, .sortedKeys]),
+      let text = String(data: data, encoding: .utf8)
+    {
+      return text == "{}" || text == "[]" ? nil : text
+    }
+    let description = String(describing: raw.value)
+    return (description == "{}" || description.isEmpty) ? nil : description
+  }
+
+  private func prettyJSON(_ data: Data?) -> String? {
+    guard let data,
+      let obj = try? JSONSerialization.jsonObject(with: data),
+      let pretty = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys]),
+      let text = String(data: pretty, encoding: .utf8)
+    else { return nil }
+    return text == "{}" ? nil : text
   }
 }
 
@@ -786,15 +889,20 @@ struct PermissionRow: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
+      Text(permission.toolCall?.displayName ?? "запрос разрешения")
+        .font(.subheadline)
+        .lineLimit(2)
       Text(permission.sessionId)
-        .font(.caption.monospaced())
-        .foregroundStyle(.secondary)
+        .font(.caption2.monospaced())
+        .foregroundStyle(.tertiary)
+        .lineLimit(1)
       HStack {
         ForEach(permission.options ?? []) { option in
-          Button(option.name ?? option.id) {
-            Task { await store.respond(permission, optionId: option.id) }
+          Button(option.name ?? option.optionId) {
+            Task { await store.respond(permission, optionId: option.optionId) }
           }
           .buttonStyle(.bordered)
+          .tint(option.isReject ? .red : .accentColor)
           .controlSize(.mini)
         }
       }

@@ -206,10 +206,19 @@ rl.on("line", (line) => {
             method: "session/request_permission",
             params: {
               sessionId,
+              // ACP v1: toolCall describes what is being permitted…
+              toolCall: {
+                toolCallId: `tc-${permCounter}`,
+                title: `Run bash echo ${permId}`,
+                name: "bash",
+                kind: "execute",
+                rawInput: { command: `echo ${permId}` },
+              },
+              // …options carry optionId + kind (not the legacy bare `id`).
               options: [
-                { id: "once", name: "Allow once" },
-                { id: "always", name: "Always" },
-                { id: "reject", name: "Reject" },
+                { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+                { optionId: "always", name: "Always", kind: "allow_always" },
+                { optionId: "reject", name: "Reject", kind: "reject_once" },
               ],
             },
           });

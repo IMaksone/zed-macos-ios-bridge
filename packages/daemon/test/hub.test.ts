@@ -78,13 +78,19 @@ test("hub: hello → registry; events feed transcripts and permissions; cmd/resu
     bridgeId: "b1",
     sessionId: "s1",
     requestId: "perm-9",
-    options: [{ id: "once" }],
+    options: [{ optionId: "allow_once", name: "Allow once", kind: "allow_once" }],
+    toolCall: { toolCallId: "tc-9", title: "Run bash echo hi", name: "bash" },
   });
   await new Promise((r) => setTimeout(r, 50));
 
   assert.equal(hub.transcripts.snapshot("s1")?.items.length, 1);
   assert.equal(hub.openPermissions.size, 1);
   assert.equal(hub.openPermissions.get("perm-9")?.sessionId, "s1");
+  assert.deepEqual(hub.openPermissions.get("perm-9")?.toolCall, {
+    toolCallId: "tc-9",
+    title: "Run bash echo hi",
+    name: "bash",
+  });
 
   // status busy (registry) + idle clears permissions
   send({ type: "session/status", bridgeId: "b1", sessionId: "s1", status: "busy" });

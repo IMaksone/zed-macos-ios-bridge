@@ -113,6 +113,12 @@ export interface PermissionRequested {
   sessionId: string;
   requestId: JsonRpcId;
   options?: unknown;
+  /**
+   * ACP v1 `session/request_permission` params.toolCall (ToolCallUpdate):
+   * what the agent wants to do — title, tool name/kind, rawInput. Dropped by
+   * pre-v1 agents; the phone renders the banner details from it.
+   */
+  toolCall?: unknown;
 }
 
 export interface PermissionResponded {

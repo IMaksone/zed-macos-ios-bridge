@@ -381,19 +381,32 @@ test("api: auth, projects, threads (live+history), messages, cancel, permissions
       bridgeId: "b1",
       sessionId: "s1",
       requestId: "perm-1",
-      options: [{ id: "once" }],
+      options: [{ optionId: "allow_once", name: "Allow once", kind: "allow_once" }],
+      toolCall: {
+        toolCallId: "tc-1",
+        title: "Run bash echo hi",
+        name: "bash",
+        kind: "execute",
+        rawInput: { command: "echo hi" },
+      },
     });
     await new Promise((r) => setTimeout(r, 80));
-    const perms = await getJson<{ permissions: Array<{ sessionId: string }> }>(
-      `${h.baseUrl}/permissions`,
-      auth(h),
-    );
+    const perms = await getJson<{
+      permissions: Array<{ sessionId: string; toolCall?: unknown }>;
+    }>(`${h.baseUrl}/permissions`, auth(h));
     assert.equal(perms.permissions.length, 1);
     assert.equal(perms.permissions[0]!.sessionId, "s1");
+    assert.deepEqual(perms.permissions[0]!.toolCall, {
+      toolCallId: "tc-1",
+      title: "Run bash echo hi",
+      name: "bash",
+      kind: "execute",
+      rawInput: { command: "echo hi" },
+    });
     const respond = await fetch(`${h.baseUrl}/permissions/perm-1/respond`, {
       method: "POST",
       headers: { "content-type": "application/json", ...auth(h) },
-      body: JSON.stringify({ optionId: "once" }),
+      body: JSON.stringify({ optionId: "allow_once" }),
     });
     assert.equal(respond.status, 200);
     const respondCmd = h.bridge.commands.find((c) => c["type"] === "cmd/permission/respond") as {
@@ -401,13 +414,15 @@ test("api: auth, projects, threads (live+history), messages, cancel, permissions
       update: unknown;
     };
     assert.equal(respondCmd.requestId, "perm-1");
-    assert.deepEqual(respondCmd.update, { outcome: { outcome: "selected", optionId: "once" } });
+    assert.deepEqual(respondCmd.update, {
+      outcome: { outcome: "selected", optionId: "allow_once" },
+    });
 
     // unknown permission → 404
     const stale = await fetch(`${h.baseUrl}/permissions/nope/respond`, {
       method: "POST",
       headers: { "content-type": "application/json", ...auth(h) },
-      body: JSON.stringify({ optionId: "once" }),
+      body: JSON.stringify({ optionId: "allow_once" }),
     });
     assert.equal(stale.status, 404);
     // WS /stream: hello + live events; bad token rejected

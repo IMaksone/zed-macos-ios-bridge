@@ -228,6 +228,7 @@ export class Observer {
           sessionId,
           requestId: msg.id,
           options: params?.["options"],
+          ...(params?.["toolCall"] !== undefined ? { toolCall: params?.["toolCall"] } : {}),
         });
         this.#setStatus(sessionId, "waiting_permission");
       }

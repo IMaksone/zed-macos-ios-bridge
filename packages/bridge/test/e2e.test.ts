@@ -238,13 +238,16 @@ test(
         "permission request",
       );
       assert.equal(permReq.id, "perm-1");
+      const permParams = permReq.params as { toolCall?: { name?: string }; options?: unknown[] };
+      assert.equal(permParams.toolCall?.name, "bash");
+      assert.ok(permParams.options?.some((o) => (o as { optionId?: string })?.optionId === "allow_once"));
 
       // daemon (phone) answers while Zed's dialog is still open
       sendCmd({
         type: "cmd/permission/respond",
         id: "c2",
         requestId: "perm-1",
-        update: { outcome: { outcome: "selected", optionId: "once" } },
+        update: { outcome: { outcome: "selected", optionId: "allow_once" } },
       });
       const result2 = await daemonEvents.wait(
         (e) => e.type === "cmd/result" && (e as { id: string }).id === "c2",

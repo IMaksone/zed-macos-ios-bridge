@@ -17,6 +17,8 @@ export interface OpenPermission {
   bridgeId: string;
   sessionId: string;
   options?: unknown;
+  /** ACP v1 tool call details (title/name/kind/rawInput) for the phone banner. */
+  toolCall?: unknown;
   createdAt: number;
 }
 
@@ -164,6 +166,7 @@ export class BridgeHub {
         bridgeId: ev.bridgeId,
         sessionId: ev.sessionId,
         options: ev.options,
+        ...(ev.toolCall !== undefined ? { toolCall: ev.toolCall } : {}),
         createdAt: Date.now(),
       };
       this.openPermissions.set(String(ev.requestId), perm);

@@ -134,6 +134,7 @@ final class Store: ObservableObject {
         "createdAt": Date().timeIntervalSince1970,
       ]
       if let options = event.raw["options"] { dict["options"] = options }
+      if let toolCall = event.raw["toolCall"] { dict["toolCall"] = toolCall }
       if let data = try? JSONSerialization.data(withJSONObject: dict),
         let permission = try? JSONDecoder().decode(PermissionRequest.self, from: data)
       {

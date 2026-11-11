@@ -512,7 +512,7 @@ struct SessionConfig: Equatable {
 // MARK: - Elicitations (agent questions)
 
 /// Arbitrary JSON captured into plain plist values (for requestedSchema).
-struct JSONValue: Codable {
+struct JSONValue: Codable, Equatable {
   let value: Any
 
   init(_ any: Any) { value = any }
@@ -691,8 +691,73 @@ struct PermissionsResponse: Codable {
 
 struct PermissionRequest: Codable, Identifiable, Equatable {
   struct Option: Codable, Identifiable, Equatable {
-    let id: String
+    /// ACP v1 kind hint: how the option should be presented.
+    enum Kind: String, Codable {
+      case allowOnce = "allow_once"
+      case allowAlways = "allow_always"
+      case rejectOnce = "reject_once"
+    }
+
+    var id: String { optionId }
+    /// ACP v1 sends `optionId`; pre-v1 agents sent `id`.
+    let optionId: String
     let name: String?
+    let kind: Kind?
+
+    enum CodingKeys: String, CodingKey {
+      case optionId
+      case name
+      case kind
+    }
+
+    init(optionId: String, name: String?, kind: Kind? = nil) {
+      self.optionId = optionId
+      self.name = name
+      self.kind = kind
+    }
+
+    init(from decoder: Decoder) throws {
+      let c = try decoder.container(keyedBy: CodingKeys.self)
+      if let s = try? c.decode(String.self, forKey: .optionId) {
+        optionId = s
+      } else if let legacy = try? decoder.container(
+        keyedBy: LegacyCodingKeys.self
+      ).decode(String.self, forKey: .id) {
+        optionId = legacy
+      } else {
+        optionId = ""
+      }
+      name = try? c.decode(String.self, forKey: .name)
+      kind = try? c.decode(Kind.self, forKey: .kind)
+    }
+
+    func encode(to encoder: Encoder) throws {
+      var c = encoder.container(keyedBy: CodingKeys.self)
+      try c.encode(optionId, forKey: .optionId)
+      try c.encode(name, forKey: .name)
+      try c.encode(kind, forKey: .kind)
+    }
+
+    private enum LegacyCodingKeys: String, CodingKey {
+      case id
+    }
+
+    /// Reject either by ACP kind or by the conventional ids.
+    var isReject: Bool {
+      if kind == .rejectOnce { return true }
+      return ["reject", "reject_once", "rejectOnce"].contains(optionId)
+    }
+  }
+
+  /// ACP v1 `session/request_permission` params.toolCall — what is being permitted.
+  struct ToolCall: Codable, Equatable {
+    let title: String?
+    let name: String?
+    let kind: String?
+    /// Raw tool input (arbitrary JSON) kept as-is for pretty display.
+    let rawInput: JSONValue?
+
+    var displayName: String? { title ?? name }
   }
 
   // requestId arrives as string or number — normalize to string id
@@ -700,6 +765,7 @@ struct PermissionRequest: Codable, Identifiable, Equatable {
   let bridgeId: String
   let sessionId: String
   let options: [Option]?
+  let toolCall: ToolCall?
   let createdAt: Double
 
   var id: String { requestIdValue }
@@ -709,6 +775,7 @@ struct PermissionRequest: Codable, Identifiable, Equatable {
     case bridgeId
     case sessionId
     case options
+    case toolCall
     case createdAt
   }
 
@@ -724,6 +791,7 @@ struct PermissionRequest: Codable, Identifiable, Equatable {
     bridgeId = try c.decode(String.self, forKey: .bridgeId)
     sessionId = try c.decode(String.self, forKey: .sessionId)
     options = try? c.decode([Option].self, forKey: .options)
+    toolCall = try? c.decode(ToolCall.self, forKey: .toolCall)
     createdAt = try c.decode(Double.self, forKey: .createdAt)
   }
 
@@ -733,6 +801,7 @@ struct PermissionRequest: Codable, Identifiable, Equatable {
     try c.encode(bridgeId, forKey: .bridgeId)
     try c.encode(sessionId, forKey: .sessionId)
     try c.encode(options, forKey: .options)
+    try c.encode(toolCall, forKey: .toolCall)
     try c.encode(createdAt, forKey: .createdAt)
   }
 }

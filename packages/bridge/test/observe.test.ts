@@ -57,11 +57,23 @@ test("observer tracks initialize handshake and session lifecycle", () => {
   assert.ok(childUpdate && childUpdate.type === "session/update");
   assert.equal(childUpdate.childSessionId, "child-9");
 
-  // permission request → waiting_permission
+  // permission request (ACP v1: toolCall + optionId/kind) → waiting_permission
   h.agent(
-    '{"jsonrpc":"2.0","id":"p1","method":"session/request_permission","params":{"sessionId":"s1","options":[{"id":"once"}]}}',
+    '{"jsonrpc":"2.0","id":"p1","method":"session/request_permission","params":{"sessionId":"s1","toolCall":{"toolCallId":"tc1","title":"Run bash echo hi","name":"bash","kind":"execute","rawInput":{"command":"echo hi"}},"options":[{"optionId":"allow_once","name":"Allow once","kind":"allow_once"},{"optionId":"reject","name":"Reject","kind":"reject_once"}]}}',
   );
-  assert.ok(h.events.some((e) => e.type === "permission/requested"));
+  const permEv = h.events.find((e) => e.type === "permission/requested");
+  assert.ok(permEv && permEv.type === "permission/requested");
+  assert.deepEqual(permEv.toolCall, {
+    toolCallId: "tc1",
+    title: "Run bash echo hi",
+    name: "bash",
+    kind: "execute",
+    rawInput: { command: "echo hi" },
+  });
+  assert.deepEqual(permEv.options, [
+    { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+    { optionId: "reject", name: "Reject", kind: "reject_once" },
+  ]);
   assert.equal(h.statuses().at(-1), "s1:waiting_permission");
 
   // Zed approves → agent resumes → busy
