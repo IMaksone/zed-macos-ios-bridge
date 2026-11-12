@@ -29,6 +29,17 @@ struct ChatView: View {
   private var openPermission: PermissionRequest? {
     store.permissions.first { $0.sessionId == sessionId }
   }
+  /// ACP v1 `toolCall` can be missing from a stale daemon snapshot — derive
+  /// the details from the last not-yet-completed tool call in the transcript.
+  private var fallbackToolCall: PermissionRequest.ToolCall? {
+    guard openPermission?.toolCall == nil else { return nil }
+    let toolItems = transcript.items.filter { $0.kind == "tool_call" }
+    guard
+      let pending = toolItems.last(where: { ($0.status ?? "pending") == "pending" })
+        ?? toolItems.last(where: { $0.status != "completed" })
+    else { return nil }
+    return PermissionRequest.ToolCall(item: pending)
+  }
   private var openElicitation: ElicitationRequest? {
     store.elicitations.first { $0.sessionId == sessionId }
   }
@@ -39,7 +50,7 @@ struct ChatView: View {
         ElicitationBanner(elicitation: elicitation)
       }
       if let permission = openPermission {
-        PermissionBanner(permission: permission)
+        PermissionBanner(permission: permission, fallbackToolCall: fallbackToolCall)
       }
       if let error, !error.isEmpty {
         ErrorBanner(text: error)
@@ -743,10 +754,13 @@ struct ElicitationBanner: View {
 /// Allow options render as prominent buttons (wrapped), reject — red bordered.
 struct PermissionBanner: View {
   let permission: PermissionRequest
+  var fallbackToolCall: PermissionRequest.ToolCall? = nil
   @EnvironmentObject var store: Store
   @State private var showInput = false
 
-  private var toolCall: PermissionRequest.ToolCall? { permission.toolCall }
+  private var toolCall: PermissionRequest.ToolCall? {
+    permission.toolCall ?? fallbackToolCall
+  }
 
   private var allowOptions: [PermissionRequest.Option] {
     (permission.options ?? []).filter { !$0.isReject }
@@ -773,6 +787,15 @@ struct PermissionBanner: View {
             Text(tool)
               .font(.caption.monospaced())
               .foregroundStyle(.secondary)
+          }
+          if let paths = toolCall?.locations?.compactMap(\.path).filter({ !$0.isEmpty }),
+            !paths.isEmpty
+          {
+            Text(paths.joined(separator: "\n"))
+              .font(.caption2.monospaced())
+              .foregroundStyle(.secondary)
+              .lineLimit(3)
+              .fixedSize(horizontal: false, vertical: true)
           }
         }
         Spacer(minLength: 0)

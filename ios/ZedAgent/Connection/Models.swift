@@ -756,6 +756,7 @@ struct PermissionRequest: Codable, Identifiable, Equatable {
     let kind: String?
     /// Raw tool input (arbitrary JSON) kept as-is for pretty display.
     let rawInput: JSONValue?
+    let locations: [TranscriptItem.LocationRef]?
 
     var displayName: String? { title ?? name }
   }
@@ -811,4 +812,16 @@ struct PermissionRequest: Codable, Identifiable, Equatable {
 struct HealthResponse: Codable {
   let ok: Bool
   let bridges: Int
+}
+
+extension PermissionRequest.ToolCall {
+  /// Fallback source: the agent emits a pending `tool_call` update right
+  /// before `session/request_permission`, so the transcript knows the
+  /// details even when the daemon snapshot lacks the ACP v1 `toolCall`.
+  init?(item: TranscriptItem) {
+    guard item.title != nil || item.name != nil || item.rawInput != nil else { return nil }
+    self.init(
+      title: item.title, name: item.name, kind: item.toolKind,
+      rawInput: item.rawInput.map { JSONValue($0) }, locations: item.locations)
+  }
 }

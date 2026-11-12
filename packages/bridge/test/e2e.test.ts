@@ -264,6 +264,15 @@ test(
       // turn completes normally for Zed's prompt
       await clientMsgs.wait((m) => m.id === 3, 8000, "prompt response after permission");
 
+      // ACP v1: the agent must receive the RAW outcome — the pre-v1 {update}
+      // wrapper made OpenCode treat phone approvals as rejections.
+      const permAnswer = JSON.parse(readFileSync(join(markDir, "perm-answer"), "utf8")) as {
+        outcome?: { outcome?: string; optionId?: string };
+        update?: unknown;
+      };
+      assert.equal(permAnswer.update, undefined);
+      assert.deepEqual(permAnswer.outcome, { outcome: "selected", optionId: "allow_once" });
+
       // ...now Zed's user finally clicks "allow": the late response must be dropped
       send({
         jsonrpc: "2.0",

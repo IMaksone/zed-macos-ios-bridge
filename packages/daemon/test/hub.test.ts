@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { connect, type Socket } from "node:net";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -161,4 +161,54 @@ test("hub: sendCommand rejects for unknown/timeout bridges", async () => {
 
   socket.destroy();
   await hub.close();
+});
+
+test("hub: listen refuses when another daemon owns the socket (no unlink race)", async () => {
+  const { hub, dir } = await startHub();
+  const sockPath = join(dir, "daemon.sock");
+
+  // racing second instance must fail loudly and leave the winner untouched
+  const loser = new BridgeHub();
+  await assert.rejects(loser.listen(sockPath), /already listening/);
+  await loser.close(); // never bound — must be a safe no-op
+
+  // the winner's socket still accepts bridges
+  const socket = connect(sockPath);
+  await once(socket, "connect");
+  socket.write(
+    JSON.stringify({
+      type: "bridge/hello",
+      bridgeId: "b1",
+      pid: 1,
+      cwd: "/w",
+      childCommand: [],
+      startedAt: Date.now(),
+      sessions: [],
+    }) + "\n",
+  );
+  await new Promise((r) => setTimeout(r, 50));
+  assert.ok(hub.registry.get("b1"));
+
+  socket.destroy();
+  await hub.close();
+
+  // clean exit leaves the (now dead) file behind — a fresh instance reclaims it
+  const successor = new BridgeHub();
+  await successor.listen(sockPath);
+  await successor.close();
+});
+
+test("hub: listen reclaims a dead socket file; clean close leaves no stale file", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "zor-hub-"));
+  const sockPath = join(dir, "daemon.sock");
+
+  // leftover file from a crashed daemon (nothing listening) → reclaim
+  writeFileSync(sockPath, "stale");
+  const hub = new BridgeHub();
+  await hub.listen(sockPath);
+  assert.ok(hub.registry);
+
+  // clean exit → no stale file for the next instance to trip over
+  await hub.close();
+  assert.equal(existsSync(sockPath), false);
 });

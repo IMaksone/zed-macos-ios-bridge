@@ -17,7 +17,7 @@ function harness() {
 }
 
 const zedApprove =
-  '{"jsonrpc":"2.0","id":"p1","result":{"update":{"outcome":{"outcome":"selected","optionId":"once"}}}}';
+  '{"jsonrpc":"2.0","id":"p1","result":{"outcome":{"outcome":"selected","optionId":"once"}}}';
 
 test("zed answers first → forwarded; late duplicate from zed is dropped", () => {
   const h = harness();
@@ -39,10 +39,12 @@ test("phone answers first → response sent to agent; zed's later answer is drop
     outcome: { outcome: "selected", optionId: "always" },
   });
   assert.deepEqual(res, { ok: true });
+  // ACP v1: raw outcome payload, no {update} wrapper (regression: the wrapper
+  // made v1 agents treat phone approvals as rejections).
   assert.deepEqual(h.responses, [
     {
       requestId: "p1",
-      result: { update: { outcome: { outcome: "selected", optionId: "always" } } },
+      result: { outcome: { outcome: "selected", optionId: "always" } },
     },
   ]);
   assert.deepEqual(h.responded, [{ requestId: "p1", source: "remote" }]);
@@ -89,7 +91,7 @@ test("elicitation: raw result envelope (no {update} wrapper)", () => {
 
   const res = h.broker.remoteRespond("el-1", { action: "accept", content: { q0: "left" } });
   assert.deepEqual(res, { ok: true });
-  // raw ACP elicitation result, unlike permissions' {update} wrapper
+  // raw ACP elicitation result (same raw envelope as v1 permissions)
   assert.deepEqual(h.responses, [
     { requestId: "el-1", result: { action: "accept", content: { q0: "left" } } },
   ]);

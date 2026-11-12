@@ -283,6 +283,10 @@ rl.on("line", (line) => {
       return;
     }
     answeredPerms.add(permId);
+    if (MARK_DIR) {
+      mkdirSync(MARK_DIR, { recursive: true });
+      writeFileSync(`${MARK_DIR}/perm-answer`, JSON.stringify((msg as { result?: unknown }).result));
+    }
     if (promptPending && promptPending.permId === permId) finishTurn();
   }
 });

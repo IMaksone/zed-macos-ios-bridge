@@ -76,9 +76,9 @@ test("observer tracks initialize handshake and session lifecycle", () => {
   ]);
   assert.equal(h.statuses().at(-1), "s1:waiting_permission");
 
-  // Zed approves → agent resumes → busy
+  // Zed approves (ACP v1 raw outcome) → agent resumes → busy
   h.client(
-    '{"jsonrpc":"2.0","id":"p1","result":{"update":{"outcome":{"outcome":"selected","optionId":"once"}}}}',
+    '{"jsonrpc":"2.0","id":"p1","result":{"outcome":{"outcome":"selected","optionId":"once"}}}',
   );
   assert.equal(h.statuses().at(-1), "s1:busy");
 

@@ -52,7 +52,9 @@ export interface AcpSessionNewParams {
   mcpServers?: unknown;
 }
 
-/** ACP v1 permission update sent as the *result* of `session/request_permission`. */
+/** ACP v1 `session/request_permission` result — the RAW outcome, no wrapper:
+ *  `{outcome: {outcome: "selected", optionId}}` or `{outcome: {outcome: "cancelled"}}`.
+ *  (The `{update: …}` envelope was pre-v1; v1 agents parse `result.outcome` directly.) */
 export type AcpPermissionUpdate =
   | { outcome: { outcome: "selected"; optionId: string; updatedInput?: unknown } }
   | { outcome: { outcome: "cancelled" } };

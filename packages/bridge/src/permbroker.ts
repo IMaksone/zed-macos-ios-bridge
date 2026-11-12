@@ -80,9 +80,10 @@ export class PermissionBroker {
       };
     }
     entry.answeredBy = "remote";
-    // ACP: permissions answer with result = { update }, elicitations with the
-    // raw { action, content } payload.
-    const result = entry.kind === "elicitation" ? update : { update };
+    // ACP v1: both permissions ({outcome: …}) and elicitations ({action, …})
+    // respond with the raw payload — the {update} wrapper is pre-v1 only
+    // (v1 agents treat it as a cancelled/rejected permission).
+    const result = update;
     this.hooks.sendResponseToAgent(requestId, result);
     this.hooks.onResponded(requestId, entry.sessionId, "remote", update, entry.kind);
     return { ok: true };

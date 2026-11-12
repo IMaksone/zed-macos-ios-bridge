@@ -1,4 +1,4 @@
-import { createServer, type Server, type Socket } from "node:net";
+import { connect, createServer, type Server, type Socket } from "node:net";
 import { existsSync, unlinkSync } from "node:fs";
 import type {
   BridgeCommandResult,
@@ -68,7 +68,16 @@ export class BridgeHub {
   }
 
   async listen(socketPath: string): Promise<void> {
-    if (existsSync(socketPath)) unlinkSync(socketPath);
+    if (existsSync(socketPath)) {
+      // A racing second daemon instance used to blindly unlink the winner's
+      // socket file; the winner kept serving HTTP, but every bridge started
+      // afterwards connected into a dead file (endless ECONNREFUSED retries,
+      // sessions invisible). Probe first: live socket → refuse to start.
+      if (await this.#socketAlive(socketPath)) {
+        throw new Error(`another daemon is already listening at ${socketPath}`);
+      }
+      unlinkSync(socketPath);
+    }
     const server = createServer((sock) => this.#onConnection(sock));
     await new Promise<void>((resolve, reject) => {
       server.once("error", reject);
@@ -89,9 +98,31 @@ export class BridgeHub {
     const server = this.#server;
     this.#server = null;
     if (server) {
+      // Node's server.close() unlinks the socket file itself. Fine: a clean
+      // exit leaves no stale file, and listen() above reclaims one left by a
+      // crash. (If another instance binds the path in the tiny window while
+      // this close is draining, its file may be unlinked — its bridges retry
+      // and the next daemon start heals the path.)
       await new Promise<void>((resolve) => server.close(() => resolve()));
-      if (this.#serverPath && existsSync(this.#serverPath)) unlinkSync(this.#serverPath);
     }
+  }
+
+  /** True when something accepts connections at the socket path (short probe). */
+  #socketAlive(socketPath: string): Promise<boolean> {
+    return new Promise((resolve) => {
+      let settled = false;
+      const probe = connect(socketPath);
+      const done = (alive: boolean) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        probe.destroy();
+        resolve(alive);
+      };
+      const timer = setTimeout(() => done(false), 400);
+      probe.once("connect", () => done(true));
+      probe.once("error", () => done(false));
+    });
   }
 
   #onConnection(sock: Socket): void {
