@@ -20,6 +20,13 @@ struct TranscriptItemView: View {
 private struct MessageView: View {
   let item: TranscriptItem
 
+  /// Agent messages collapse to a short preview; tapping the bubble or the
+  /// side chevron toggles. State survives streaming/reloads because item
+  /// keys (`m:<messageId>`) are stable and the list identifies views by them.
+  @State private var expanded = false
+
+  private static let collapsedLines = 3
+
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
       if item.role == "thought" {
@@ -27,21 +34,39 @@ private struct MessageView: View {
           if let tag = item.subagent {
             SubagentBadge(tag: tag, compact: true)
           }
-          Label {
+          HStack(alignment: .top, spacing: 6) {
+            Image(systemName: "brain")
+              .font(.caption2)
             Text(item.text ?? "")
               .font(.caption)
               .foregroundStyle(.secondary)
-          } icon: {
-            Image(systemName: "brain")
-              .font(.caption2)
+              .lineLimit(collapsed ? Self.collapsedLines : nil)
+            Spacer(minLength: 0)
+            if collapsible {
+              Button {
+                toggleExpanded()
+              } label: {
+                Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                  .font(.footnote.weight(.semibold))
+                  .foregroundStyle(.secondary)
+                  .frame(width: 28, height: 28)
+                  .contentShape(Rectangle())
+              }
+              .buttonStyle(.borderless)
+              .accessibilityLabel(expanded ? "Свернуть размышления" : "Развернуть размышления")
+            }
           }
           .padding(8)
           .frame(maxWidth: .infinity, alignment: .leading)
           .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
+          .onTapGesture {
+            guard collapsible else { return }
+            toggleExpanded()
+          }
         }
       } else {
         let mine = item.role == "user"
-        HStack {
+        HStack(alignment: .bottom, spacing: 6) {
           if mine { Spacer(minLength: 40) }
           VStack(alignment: .leading, spacing: 6) {
             if let tag = item.subagent {
@@ -54,6 +79,7 @@ private struct MessageView: View {
               Text(text)
                 .font(mine ? .body : .callout)
                 .textSelection(.enabled)
+                .lineLimit(collapsed ? Self.collapsedLines : nil)
             }
           }
           .padding(10)
@@ -62,10 +88,41 @@ private struct MessageView: View {
             in: RoundedRectangle(cornerRadius: 12)
           )
           .foregroundStyle(.primary)
-          if !mine { Spacer(minLength: 40) }
+          .onTapGesture {
+            guard collapsible else { return }
+            toggleExpanded()
+          }
+          if !mine {
+            if collapsible {
+              Button {
+                toggleExpanded()
+              } label: {
+                Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                  .font(.footnote.weight(.semibold))
+                  .foregroundStyle(.secondary)
+                  .frame(width: 28, height: 28)
+                  .contentShape(Rectangle())
+              }
+              .buttonStyle(.borderless)
+              .accessibilityLabel(expanded ? "Свернуть сообщение" : "Развернуть сообщение")
+            }
+            Spacer(minLength: collapsible ? 10 : 40)
+          }
         }
       }
     }
+  }
+
+  /// Collapse only agent messages/thoughts that clearly overflow the preview (≈3 lines).
+  private var collapsible: Bool {
+    guard item.role != "user", let text = item.text else { return false }
+    return text.count > 160 || text.components(separatedBy: "\n").count > Self.collapsedLines
+  }
+
+  private var collapsed: Bool { collapsible && !expanded }
+
+  private func toggleExpanded() {
+    withAnimation(.easeInOut(duration: 0.2)) { expanded.toggle() }
   }
 
   @ViewBuilder

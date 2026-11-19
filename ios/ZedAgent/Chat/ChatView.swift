@@ -24,6 +24,9 @@ struct ChatView: View {
   @State private var showFileImporter = false
   @FocusState private var composerFocused: Bool
 
+  /// Composer buttons match the single-line field height (~22pt body line + 2×10pt padding).
+  private let composerButtonSide: CGFloat = 42
+
   private var status: String { transcript.status }
   private var busy: Bool { status == "busy" || status == "waiting_permission" }
   private var openPermission: PermissionRequest? {
@@ -67,6 +70,8 @@ struct ChatView: View {
           .padding()
         }
         .defaultScrollAnchor(.bottom)
+        .scrollDismissesKeyboard(.interactively)
+        .onTapGesture { composerFocused = false }
         .onChange(of: transcript.items.last?.key) { _, key in
           if autoScroll, let key { proxy.scrollTo(key, anchor: .bottom) }
         }
@@ -139,7 +144,7 @@ struct ChatView: View {
         }
       }
 
-      HStack(alignment: .bottom, spacing: 10) {
+      HStack(alignment: .center, spacing: 10) {
         Menu {
           Button {
             showFileImporter = true
@@ -151,7 +156,9 @@ struct ChatView: View {
           }
         } label: {
           Image(systemName: "plus")
-            .font(.title3)
+            .font(.title2)
+            .frame(width: composerButtonSide, height: composerButtonSide)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
         .disabled(busy || sending)
@@ -173,6 +180,8 @@ struct ChatView: View {
             Task { await stop() }
           } label: {
             Image(systemName: "stop.fill")
+              .frame(width: composerButtonSide, height: composerButtonSide)
+              .contentShape(Rectangle())
           }
           .buttonStyle(.bordered)
           .tint(.red)
@@ -182,12 +191,16 @@ struct ChatView: View {
           Button {
             Task { await send() }
           } label: {
-            if sending {
-              ProgressView()
-            } else {
-              Image(systemName: "arrow.up.circle.fill")
-                .font(.title2)
+            Group {
+              if sending {
+                ProgressView()
+              } else {
+                Image(systemName: "arrow.up.circle.fill")
+                  .font(.title)
+              }
             }
+            .frame(width: composerButtonSide, height: composerButtonSide)
+            .contentShape(Rectangle())
           }
           .buttonStyle(.borderless)
           .disabled(
@@ -210,7 +223,6 @@ struct ChatView: View {
         importFile(url)
       }
     }
-    .onAppear { composerFocused = true }
   }
 
   /// Capsule for one line, rounding smoothly as the input grows.
