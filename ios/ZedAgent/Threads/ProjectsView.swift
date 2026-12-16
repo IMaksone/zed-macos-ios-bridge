@@ -21,6 +21,7 @@ struct ProjectsView: View {
             VStack(alignment: .leading, spacing: 4) {
               Label(project.name, systemImage: "folder")
                 .font(.headline)
+                .accessibilityIdentifier("project.name.\(project.id)")
               Text(project.cwd)
                 .font(.caption)
                 .foregroundStyle(.secondary)

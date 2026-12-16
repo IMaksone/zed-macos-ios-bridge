@@ -170,6 +170,7 @@ struct ChatView: View {
           .keyboardType(.default)
           .autocorrectionDisabled()
           .focused($composerFocused)
+          .accessibilityIdentifier("chat.composer")
           .padding(.horizontal, 14)
           .padding(.vertical, 10)
           .background(Color(.tertiarySystemFill), in: inputShape)
@@ -203,6 +204,7 @@ struct ChatView: View {
             .contentShape(Rectangle())
           }
           .buttonStyle(.borderless)
+          .accessibilityIdentifier("chat.send")
           .disabled(
             (draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachments.isEmpty)
               || sending)

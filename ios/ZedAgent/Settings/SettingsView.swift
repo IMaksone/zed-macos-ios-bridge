@@ -12,6 +12,7 @@ struct SettingsView: View {
     Form {
       Section {
         TextField("Адрес демона", text: $draftURL)
+          .accessibilityIdentifier("settings.url")
           .keyboardType(.URL)
           .autocorrectionDisabled()
           .textInputAutocapitalization(.never)
@@ -19,6 +20,7 @@ struct SettingsView: View {
             Text("http://192.168.1.10:8787").foregroundStyle(.tertiary)
         }
         SecureField("Токен", text: $draftToken)
+          .accessibilityIdentifier("settings.token")
           .autocorrectionDisabled()
           .textInputAutocapitalization(.never)
       } header: {
@@ -36,6 +38,7 @@ struct SettingsView: View {
         } label: {
           if checking { ProgressView() } else { Text("Проверить соединение") }
         }
+        .accessibilityIdentifier("settings.check")
         .disabled(draftURL.isEmpty || checking)
 
         if let checkResult {
@@ -50,6 +53,7 @@ struct SettingsView: View {
           store.settings = ConnectionSettings(baseURL: draftURL, token: draftToken)
           store.connect()
         }
+        .accessibilityIdentifier("settings.save")
         .disabled(draftURL.trimmingCharacters(in: .whitespaces).isEmpty || draftToken.isEmpty)
 
         if let error = store.lastError {

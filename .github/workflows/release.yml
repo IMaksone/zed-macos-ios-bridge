@@ -1,0 +1,59 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+# No ref in the group on purpose: a new tag cancels the run of the previous one,
+# so only the latest tag can reach the publish step.
+concurrency:
+  group: release
+  cancel-in-progress: true
+
+jobs:
+  js:
+    uses: ./.github/workflows/_js.yml
+
+  ios:
+    uses: ./.github/workflows/_ios-tests.yml
+
+  release:
+    needs: [js, ios]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # all tags, for the "latest tag" check
+
+      # Second guard for the race when an older tag finished its tests before the
+      # newer one was pushed: never publish anything but the newest tag.
+      - name: Skip if a newer tag exists
+        id: latest
+        run: |
+          latest=$(git tag --list 'v*' --sort=-v:refname | head -n 1)
+          if [ "$latest" != "${GITHUB_REF_NAME}" ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "skipping: newest tag is $latest, this run is $GITHUB_REF_NAME"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/download-artifact@v4
+        if: steps.latest.outputs.publish == 'true'
+        with:
+          name: bundles
+          path: bundles
+
+      - name: Create release
+        if: steps.latest.outputs.publish == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: bundles/*.js
+          generate_release_notes: true

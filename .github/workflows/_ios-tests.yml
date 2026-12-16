@@ -1,0 +1,57 @@
+# ZedAgent UI tests on an iOS Simulator against the mock daemon. Reusable (workflow_call).
+name: iOS UI tests
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    # arm64: simulators run natively, no Rosetta. Xcode is the image default.
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # Node runs the mock daemon and the simulator picker.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Xcode
+        id: xcode
+        # DerivedData is tied to the Xcode version → part of the cache key.
+        run: |
+          xcodebuild -version
+          echo "id=$(xcodebuild -version | tr '\n' ' ' | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+
+      - name: Restore build cache
+        id: dd
+        uses: actions/cache/restore@v4
+        with:
+          path: ios/DerivedData
+          key: ios-dd-${{ steps.xcode.outputs.id }}-${{ hashFiles('ios/**/*.swift', 'ios/project.yml', 'ios/**/*.pbxproj', 'scripts/ios-ui-tests.sh') }}
+          # Sources changed since the cache was written: still reuse compiled modules.
+          restore-keys: ios-dd-${{ steps.xcode.outputs.id }}-
+
+      # Starts the mock, boots a simulator, builds, runs the tests, cleans up.
+      - run: ./scripts/ios-ui-tests.sh
+
+      - name: Save build cache
+        if: always() && steps.dd.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ios/DerivedData
+          key: ${{ steps.dd.outputs.cache-primary-key }}
+
+      # Screenshots and the transcript of failed tests live in the xcresult bundle.
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-ui-tests-xcresult
+          path: ios/TestResults.xcresult
+          retention-days: 5
+          if-no-files-found: ignore

@@ -32,7 +32,7 @@ struct ConnectionSettings: Codable, Equatable {
 @MainActor
 final class Store: ObservableObject {
   @Published var settings: ConnectionSettings {
-    didSet { settings.save() }
+    didSet { if persistsSettings { settings.save() } }
   }
   @Published var connected = false
   @Published var projects: [Project] = []
@@ -45,7 +45,19 @@ final class Store: ObservableObject {
   private var stream: StreamClient?
   private var updateHandlers: [String: (DaemonEvent) -> Void] = [:]
 
-  init(settings: ConnectionSettings = .load()) {
+  /// UI tests inject fixed settings (ios/UITests) and must not touch the
+  /// saved ones, so every launch starts from the same state.
+  private let persistsSettings = ProcessInfo.processInfo.environment["UITEST_BASE_URL"] == nil
+
+  nonisolated static func launchSettings() -> ConnectionSettings {
+    let env = ProcessInfo.processInfo.environment
+    if let baseURL = env["UITEST_BASE_URL"] {
+      return ConnectionSettings(baseURL: baseURL, token: env["UITEST_TOKEN"] ?? "")
+    }
+    return .load()
+  }
+
+  init(settings: ConnectionSettings = Store.launchSettings()) {
     self.settings = settings
   }
 

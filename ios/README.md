@@ -25,6 +25,35 @@ xcodebuild -project ZedAgent.xcodeproj -scheme ZedAgent \
   -destination 'platform=iOS Simulator,name=iPhone 16 Pro' build
 ```
 
+## UI-тесты
+
+`ZedAgentUITests` (XCUITest) гоняются против мока демона — `UITests/mock-daemon.mjs`
+(чистый Node, без зависимостей): те же REST/WS-маршруты, фиксированные данные и
+control-API для тестов (`/__control/reset|emit|requests|status`). Настоящий демон
+не нужен.
+
+```bash
+./scripts/ios-ui-tests.sh                       # мок + сборка + прогон на симуляторе
+UITEST_ONLY=ZedAgentUITests/ZedAgentUITests/<имя> ./scripts/ios-ui-tests.sh
+```
+
+Скрипт сам стартует мок на `127.0.0.1:8799`, выбирает симулятор (свежайшая iOS,
+обычный iPhone), собирает и прогоняет тесты; упавшие — с одним повтором.
+Результаты: `ios/TestResults.xcresult`, лог `ios/ui-tests.log`. То же делает CI
+(`.github/workflows/_ios-tests.yml`) на `macos-26`.
+
+Из Xcode (Cmd+U) — сначала запустите мок в отдельном терминале:
+
+```bash
+node ios/UITests/mock-daemon.mjs
+```
+
+Приложение узнаёт тестовый режим по переменной запуска `UITEST_BASE_URL`
+(+ `UITEST_TOKEN`): настройки берутся из неё и не сохраняются в `UserDefaults`.
+Мок — один на все тесты, с общим состоянием, поэтому тесты не параллелятся
+(каждый начинает со сброса мока). Токен в `SecureField` вводится через меню
+«Вставить»: набранный посимвольно текст теряет буквы на симуляторе.
+
 ## Подключение к демону
 
 - Симулятор: `http://127.0.0.1:8787` работает из коробки (общий loopback хоста).

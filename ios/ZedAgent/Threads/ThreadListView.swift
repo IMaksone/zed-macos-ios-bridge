@@ -279,6 +279,7 @@ struct ThreadRow: View {
         Text(title ?? "Без названия")
           .font(.body)
           .lineLimit(1)
+          .accessibilityIdentifier("thread.row.\(title ?? "Без названия")")
         if origin == "remote" {
           Image(systemName: "iphone")
             .font(.caption2)

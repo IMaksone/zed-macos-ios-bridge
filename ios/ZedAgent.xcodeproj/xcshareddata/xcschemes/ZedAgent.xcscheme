@@ -21,6 +21,20 @@
                ReferencedContainer = "container:ZedAgent.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "NO"
+            buildForProfiling = "NO"
+            buildForArchiving = "NO"
+            buildForAnalyzing = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "1458B11B1172B58F1A2C058F"
+               BuildableName = "ZedAgentUITests.xctest"
+               BlueprintName = "ZedAgentUITests"
+               ReferencedContainer = "container:ZedAgent.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction
@@ -39,7 +53,20 @@
          </BuildableReference>
       </MacroExpansion>
       <Testables>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "1458B11B1172B58F1A2C058F"
+               BuildableName = "ZedAgentUITests.xctest"
+               BlueprintName = "ZedAgentUITests"
+               ReferencedContainer = "container:ZedAgent.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
+      <CommandLineArguments>
+      </CommandLineArguments>
    </TestAction>
    <LaunchAction
       buildConfiguration = "Debug"

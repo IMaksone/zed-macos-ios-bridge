@@ -1,0 +1,23 @@
+# Every push to main and every PR: catches failures before a release tag and
+# warms the iOS build cache that release runs restore.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# New commits replace the runs of the previous ones; PRs and main do not cancel each other.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  js:
+    uses: ./.github/workflows/_js.yml
+
+  ios:
+    uses: ./.github/workflows/_ios-tests.yml

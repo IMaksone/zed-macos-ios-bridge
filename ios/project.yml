@@ -30,10 +30,35 @@ targets:
           NSAllowsArbitraryLoads: false
           NSAllowsLocalNetworking: true
         ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        # Команда подписи для запуска на устройстве; ios-device.sh передаёт её же
+        # в командной строке. Без этой строки `xcodegen generate` сбрасывает выбор,
+        # сделанный в Xcode.
+        DEVELOPMENT_TEAM: 85LYUXLBQG
+
+  # UI-тесты (XCUITest) против мока демона: ios/UITests/mock-daemon.mjs
+  ZedAgentUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: ZedAgentUITests
+    dependencies:
+      - target: ZedAgent
+    settings:
+      base:
+        TEST_TARGET_NAME: ZedAgent
+        PRODUCT_BUNDLE_IDENTIFIER: com.imaksone.ZedAgent.UITests
+
 schemes:
   ZedAgent:
     build:
       targets:
         ZedAgent: all
+        ZedAgentUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - ZedAgentUITests
     run:
       config: Debug
